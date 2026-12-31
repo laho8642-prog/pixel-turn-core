@@ -41,18 +41,54 @@ function hasStatusId(list, targetId) {
   return normalizeStatusList(list).some((s) => s.id === targetId);
 }
 
-function validateDataIntegrity() {
-  for (const id of Object.values(MAIN_UNIT.skills)) {
+function validateDataIntegrity({ mainDef, bossDef, supportDefs }) {
+  if (!mainDef?.skills) throw new Error("Thiếu cấu hình skills cho Main.");
+  for (const id of Object.values(mainDef.skills)) {
     if (!SKILLS[id]) throw new Error(`Thiếu skill Main: ${id}`);
   }
-  for (const sp of SUPPORT_UNITS) {
+  for (const sp of supportDefs) {
     if (!SKILLS[sp.skillId]) throw new Error(`Thiếu skill ${sp.id}: ${sp.skillId}`);
   }
-  for (const id of BOSS_UNIT.pattern) {
-    if (!SKILLS[id]) throw new Error(`Thiếu skill Boss: ${id}`);
+  if (!Array.isArray(bossDef?.pattern) || bossDef.pattern.length === 0) {
+    throw new Error(`Boss ${bossDef?.id || "?"} thiếu pattern.`);
+  }
+  for (const id of bossDef.pattern) {
+    if (!SKILLS[id]) throw new Error(`Thiếu skill Boss (${bossDef.id}): ${id}`);
+  }
+  if (!Array.isArray(bossDef.weaknesses)) {
+    throw new Error(`Boss ${bossDef.id} thiếu danh sách weaknesses.`);
+  }
+  for (const elKey of bossDef.weaknesses) {
+    if (!ELEMENT_LABELS[elKey]) throw new Error(`Sai hệ điểm yếu ${elKey} trên Boss ${bossDef.id}`);
+  }
+  if (!Number.isFinite(bossDef.maxHp) || bossDef.maxHp <= 0) {
+    throw new Error(`maxHp không hợp lệ trên Boss ${bossDef.id}`);
+  }
+  if (!Number.isFinite(bossDef.maxToughness) || bossDef.maxToughness <= 0) {
+    throw new Error(`maxToughness không hợp lệ trên Boss ${bossDef.id}`);
+  }
+  if (
+    bossDef.recoverToughness !== undefined &&
+    (!Number.isFinite(bossDef.recoverToughness) ||
+      bossDef.recoverToughness <= 0 ||
+      bossDef.recoverToughness > bossDef.maxToughness)
+  ) {
+    throw new Error(`recoverToughness không hợp lệ trên Boss ${bossDef.id}`);
+  }
+  if (
+    bossDef.breakMult !== undefined &&
+    (!Number.isFinite(bossDef.breakMult) || bossDef.breakMult < 1)
+  ) {
+    throw new Error(`breakMult không hợp lệ trên Boss ${bossDef.id}`);
   }
   for (const sk of Object.values(SKILLS)) {
     if (!ELEMENT_LABELS[sk.element]) throw new Error(`Thiếu nhãn hệ cho ${sk.id}`);
+    if (sk.chargeKey && !Object.prototype.hasOwnProperty.call(CONFIG.supportCharge, sk.chargeKey)) {
+      throw new Error(`Thiếu chargeKey ${sk.chargeKey} trong ${sk.id}`);
+    }
+    if (sk.consumesStatus && !STATUSES[sk.consumesStatus]) {
+      throw new Error(`Sai consumesStatus ${sk.consumesStatus} trong ${sk.id}`);
+    }
     if (Array.isArray(sk.statuses)) {
       for (const st of sk.statuses) {
         if (!STATUSES[st.id]) throw new Error(`Sai status ${st.id} trong ${sk.id}`);
@@ -138,11 +174,11 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
   handlers.set(BATTLE_EVENTS.ARMOR_BREAK, (p = {}) => {
     actorLayer.playHit("boss", { isBroken: true, isHeavy: true });
     fxOverlay.triggerBreakFlash(Boolean(p.canceledCharge));
-    pushLog(`VỠ GIÁP!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
+    pushLog(`VỠ GIÁP (-${p.applied ?? 0})!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
   });
 
-  handlers.set(BATTLE_EVENTS.BREAK_RECOVER, () => {
-    pushLog("Boss hồi giáp + gắn KHÁNG.");
+  handlers.set(BATTLE_EVENTS.BREAK_RECOVER, (p = {}) => {
+    pushLog(`Boss hồi ${p.toughness ?? "?"} giáp + gắn KHÁNG.`);
   });
 
   handlers.set(BATTLE_EVENTS.SP_QUEUED, (p = {}) => {
@@ -180,7 +216,11 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
 }
 
 function bootStage4() {
-  validateDataIntegrity();
+  const mainDef = MAIN_UNIT;
+  const bossDef = BOSS_UNIT;
+  const supportDefs = SUPPORT_UNITS;
+
+  validateDataIntegrity({ mainDef, bossDef, supportDefs });
 
   const canvas = document.getElementById("game-canvas");
   if (!canvas) throw new Error("Không tìm thấy #game-canvas.");
@@ -205,12 +245,12 @@ function bootStage4() {
     logs.length = 0;
   };
 
-  const engine = createBattleEngine({ bus });
+  const engine = createBattleEngine({ bus, mainDef, bossDef, supportDefs });
   const bgLayer = createBgLayer(W, H);
   const trailBuffer = createTrailBuffer(W, H);
   const actorLayer = createActorLayer(trailBuffer);
   const fxOverlay = createFxOverlay(W, H);
-  const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
+  const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: supportDefs });
 
   const { syncDelta } = bindBattleFxEvents({
     bus,
