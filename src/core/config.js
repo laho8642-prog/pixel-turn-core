@@ -19,7 +19,7 @@ export const CONFIG = Object.freeze({
     minBars: 3,
     maxBars: 5,
     brokenDmgMult: 1.5,
-    defaultPushbackRatio: 0.45,
+    defaultPushbackRatio: 0.85,
     recoverControlImmuneTurns: 1,
   }),
 
