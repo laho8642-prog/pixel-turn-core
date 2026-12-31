@@ -35,42 +35,20 @@ function validateDataIntegrity() {
   }
 }
 
-function bootStage4() {
-  validateDataIntegrity();
-
-  const canvas = document.getElementById("game-canvas");
-  if (!canvas) throw new Error("Không tìm thấy #game-canvas.");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Không tạo được Canvas 2D.");
-
-  const hudRoot = document.getElementById("hud-layer");
-  if (!hudRoot) throw new Error("Không tìm thấy #hud-layer.");
-
-  const { logicalWidth: W, logicalHeight: H, maxDt } = CONFIG.display;
-  canvas.width = W;
-  canvas.height = H;
-  ctx.imageSmoothingEnabled = false;
-
-  const bus = createEventBus();
-  const logs = [];
-  function pushLog(msg) {
-    logs.unshift(msg);
-    if (logs.length > 16) logs.length = 16;
-  }
-
-  const engine = createBattleEngine({ bus });
-  const bgLayer = createBgLayer(W, H);
-  const trailBuffer = createTrailBuffer(W, H);
-  const actorLayer = createActorLayer(trailBuffer);
-  const fxOverlay = createFxOverlay(W, H);
-  const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
+function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clearLogs }) {
+  const validEvents = new Set(Object.values(BATTLE_EVENTS || {}));
+  const handlers = new Map();
 
   let prevMainHp = engine.getSnapshot().main.hp;
   let prevBossHp = engine.getSnapshot().boss.hp;
   let prevTurn = engine.getSnapshot().turnCount;
 
-  function triggerCombatFxFromDelta(snap) {
-    if (snap.turnCount < prevTurn || (snap.turnCount === 1 && snap.boss.hp === snap.boss.maxHp && prevMainHp === 0)) {
+  function syncDelta(snap) {
+    const isReset =
+      snap.turnCount < prevTurn ||
+      (snap.turnCount === 1 && snap.boss.hp === snap.boss.maxHp && prevMainHp === 0);
+
+    if (isReset) {
       actorLayer.resetActors();
       prevMainHp = snap.main.hp;
       prevBossHp = snap.boss.hp;
@@ -95,8 +73,8 @@ function bootStage4() {
     prevTurn = snap.turnCount;
   }
 
-  bus.on(BATTLE_EVENTS.BATTLE_RESET, () => {
-    logs.length = 0;
+  handlers.set(BATTLE_EVENTS.BATTLE_RESET, () => {
+    clearLogs();
     actorLayer.resetActors();
     const snap = engine.getSnapshot();
     prevMainHp = snap.main.hp;
@@ -104,31 +82,101 @@ function bootStage4() {
     prevTurn = snap.turnCount;
     pushLog("Bắt đầu trận mới — dữ liệu sạch.");
   });
-  bus.on(BATTLE_EVENTS.TURN_END, () => {
-    triggerCombatFxFromDelta(engine.getSnapshot());
-  });
-  bus.on(BATTLE_EVENTS.ARMOR_BREAK, (p) => {
+
+  handlers.set(BATTLE_EVENTS.ARMOR_BREAK, (p = {}) => {
     actorLayer.playHit("boss", { isBroken: true, isHeavy: true });
-    fxOverlay.triggerBreakFlash(Boolean(p?.canceledCharge));
+    fxOverlay.triggerBreakFlash(Boolean(p.canceledCharge));
     pushLog(`VỠ GIÁP!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
   });
-  bus.on(BATTLE_EVENTS.BREAK_RECOVER, () => pushLog("Boss hồi giáp + gắn KHÁNG."));
-  bus.on(BATTLE_EVENTS.SP_QUEUED, (p) => {
+
+  handlers.set(BATTLE_EVENTS.BREAK_RECOVER, () => {
+    pushLog("Boss hồi giáp + gắn KHÁNG.");
+  });
+
+  handlers.set(BATTLE_EVENTS.SP_QUEUED, (p = {}) => {
     fxOverlay.triggerSupportCutIn(p.id);
     pushLog(`Xếp hàng ${p.id} → #${p.position}`);
   });
-  bus.on(BATTLE_EVENTS.SP_PRESERVED, (p) => pushLog(`Bảo lưu ${p.id} (${p.charge}%)`));
-  bus.on(BATTLE_EVENTS.ACTION_MISS, () => pushLog("Boss đánh hụt (MÙ)!"));
-  bus.on(BATTLE_EVENTS.ULT_START, () => {
+
+  handlers.set(BATTLE_EVENTS.ACTION_MISS, () => {
+    pushLog("Boss đánh hụt (MÙ)!");
+  });
+
+  handlers.set(BATTLE_EVENTS.ULT_START, () => {
     actorLayer.playAttack("main", "#facc15");
     actorLayer.playHit("boss", { isBroken: engine.getSnapshot().boss.isBroken, isHeavy: true });
     fxOverlay.triggerUltCutscene();
     pushLog("Tung NỘ (cut-scene Tầng 4).");
   });
-  bus.on(BATTLE_EVENTS.BATTLE_END, (p) => {
-    triggerCombatFxFromDelta(engine.getSnapshot());
-    pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns} lượt).`);
+
+  handlers.set(BATTLE_EVENTS.BATTLE_END, (p = {}) => {
+    syncDelta(engine.getSnapshot());
+    pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns ?? 0} lượt).`);
   });
+
+  const boundNames = [];
+  for (const [eventName, fn] of handlers.entries()) {
+    if (validEvents.has(eventName)) {
+      bus.on(eventName, fn);
+      boundNames.push(eventName);
+    }
+  }
+
+  return { boundNames, syncDelta };
+}
+
+function bootStage4() {
+  validateDataIntegrity();
+
+  const canvas = document.getElementById("game-canvas");
+  if (!canvas) throw new Error("Không tìm thấy #game-canvas.");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Không tạo được Canvas 2D.");
+
+  const hudRoot = document.getElementById("hud-layer");
+  if (!hudRoot) throw new Error("Không tìm thấy #hud-layer.");
+
+  const { logicalWidth: W, logicalHeight: H, maxDt } = CONFIG.display;
+  canvas.width = W;
+  canvas.height = H;
+  ctx.imageSmoothingEnabled = false;
+
+  const bus = createEventBus();
+  const logs = [];
+  const pushLog = (msg) => {
+    logs.unshift(msg);
+    if (logs.length > 16) logs.length = 16;
+  };
+  const clearLogs = () => {
+    logs.length = 0;
+  };
+
+  const engine = createBattleEngine({ bus });
+  const bgLayer = createBgLayer(W, H);
+  const trailBuffer = createTrailBuffer(W, H);
+  const actorLayer = createActorLayer(trailBuffer);
+  const fxOverlay = createFxOverlay(W, H);
+  const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
+
+  const { boundNames, syncDelta } = bindBattleFxEvents({
+    bus,
+    engine,
+    actorLayer,
+    fxOverlay,
+    pushLog,
+    clearLogs,
+  });
+
+  // Dự phòng an toàn: nếu event bus không có tên turn-end riêng thì vẫn bắt delta HP qua snap
+  let lastObservedSnapKey = "";
+  function observeSnapshotFx(snap) {
+    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.boss.hp}`;
+    if (key === lastObservedSnapKey) return;
+    lastObservedSnapKey = key;
+    if (!boundNames.includes("turn_end")) {
+      syncDelta(snap);
+    }
+  }
 
   bindInputHandlers(hud.elements, {
     onBasic: () => engine.playerBasic(),
@@ -149,6 +197,7 @@ function bootStage4() {
 
   function render() {
     const snap = engine.getSnapshot();
+    observeSnapshotFx(snap);
     const shake = fxOverlay.getShakeOffset();
 
     ctx.save();
@@ -175,7 +224,9 @@ function bootStage4() {
     },
     render,
     maxDt,
-    onFps: (v) => { fps = v; },
+    onFps: (v) => {
+      fps = v;
+    },
     onFatalError: (err) => reportError("LOOP STOPPED", err.message || String(err), err.stack || ""),
   });
 
