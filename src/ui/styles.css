@@ -1,0 +1,372 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #060b14;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#app,
+#game-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #060b14;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+#hud-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Thanh trên cùng */
+.hud-top {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-status-group,
+.hud-action-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(9, 17, 30, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+}
+
+.chip-sp {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+
+.chip-fps {
+  color: #94a3b8;
+}
+
+.btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(11, 20, 36, 0.92);
+  color: #e2e8f0;
+}
+
+.btn-danger {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.btn-confirm {
+  background: rgba(185, 28, 28, 0.92);
+  border-color: #f87171;
+  color: #fff;
+}
+
+/* Hàng lượt */
+.hud-queue {
+  position: absolute;
+  top: 40px;
+  left: 8px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 55vw;
+}
+
+.q-chip {
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(8, 15, 27, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+/* Thẻ chỉ số Boss & Main */
+.unit-card {
+  position: absolute;
+  width: 196px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(8, 15, 28, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  backdrop-filter: blur(4px);
+}
+
+.boss-card {
+  top: 66px;
+  left: 8px;
+}
+
+.main-card {
+  bottom: 84px;
+  left: 8px;
+}
+
+.unit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.badge {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  background: rgba(239, 68, 68, 0.28);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.badge-shield {
+  background: rgba(14, 165, 233, 0.25);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+}
+
+.bar {
+  position: relative;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.14s linear;
+}
+
+.hp-bar .bar-fill {
+  background: linear-gradient(90deg, #16a34a, #4ade80);
+}
+
+.boss-card .hp-bar .bar-fill {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+.armor-bar .bar-fill {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+}
+
+.ep-bar .bar-fill {
+  background: linear-gradient(90deg, #d97706, #facc15);
+}
+
+.bar-text {
+  margin-top: 2px;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.status-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.st-pill {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  background: rgba(167, 139, 250, 0.22);
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  color: #ede9fe;
+}
+
+.battle-banner {
+  position: fixed;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(7, 14, 26, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+}
+
+/* Cụm nút SP & Lệnh */
+.sp-dock,
+.cmd-dock {
+  position: fixed;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.sp-dock {
+  bottom: 48px;
+}
+
+.cmd-dock {
+  bottom: 8px;
+}
+
+.sp-btn,
+.cmd-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(9, 17, 31, 0.92);
+  color: #f8fafc;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sp-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.sp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: rgba(56, 189, 248, 0.22);
+  pointer-events: none;
+}
+
+.sp-btn.is-ready {
+  border-color: #38bdf8;
+}
+
+.sp-btn.is-queued {
+  border-color: #facc15;
+}
+
+.cmd-btn {
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
+.cmd-skill {
+  border-color: rgba(251, 146, 60, 0.65);
+}
+
+.cmd-ult {
+  border-color: rgba(250, 204, 21, 0.75);
+  color: #fef08a;
+}
+
+.sp-btn:disabled,
+.cmd-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Nhật ký */
+.log-drawer {
+  position: fixed;
+  top: 44px;
+  right: 8px;
+  width: 250px;
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  background: rgba(7, 13, 24, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.log-list {
+  padding: 6px 8px;
+  overflow-y: auto;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Ẩn gợi ý xoay ở màn ngang */
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .rotate-hint {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: block;
+    text-align: center;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    background: rgba(7, 13, 24, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    pointer-events: none;
+  }
+}
