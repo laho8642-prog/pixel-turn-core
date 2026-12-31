@@ -6,9 +6,11 @@ import { createGameLoop } from "./core/game_loop.js";
 import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
+import { createActorLayer } from "./render/actor_layer.js";
 import { createBgLayer } from "./render/bg_layer.js";
 import { createHudLayout } from "./ui/hud_layout.js";
 import { bindInputHandlers } from "./ui/input_handler.js";
+import { createTrailBuffer } from "./render/trail_buffer.js";
 
 installErrorOverlay({ enabled: CONFIG.dev.enableErrorOverlay });
 
@@ -29,30 +31,6 @@ function validateDataIntegrity() {
         if (!STATUSES[st.id]) throw new Error(`Sai status ${st.id} trong ${sk.id}`);
       }
     }
-  }
-}
-
-function drawArenaPlaceholder(ctx, snap) {
-  // Khối đại diện Boss (đứng trên bệ góc trên-phải)
-  ctx.fillStyle = snap.hitFlash.boss > 0 ? "#ffffff" : snap.boss.color;
-  ctx.fillRect(300, 76, 56, 56);
-  if (snap.boss.isBroken) {
-    ctx.strokeStyle = "#f43f5e";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(298, 74, 60, 60);
-  } else if (snap.boss.telegraph) {
-    ctx.strokeStyle = "#ef4444";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(296, 72, 64, 64);
-  }
-
-  // Khối đại diện Main (đứng trên bệ góc dưới-trái, sau vai)
-  ctx.fillStyle = snap.hitFlash.main > 0 ? "#ffffff" : snap.main.color;
-  ctx.fillRect(130, 126, 52, 54);
-  if (snap.main.shield > 0) {
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(126, 122, 60, 62);
   }
 }
 
@@ -97,6 +75,8 @@ function bootStage4() {
 
   const engine = createBattleEngine({ bus });
   const bgLayer = createBgLayer(W, H);
+  const trailBuffer = createTrailBuffer(W, H);
+  const actorLayer = createActorLayer(trailBuffer);
   const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
 
   bindInputHandlers(hud.elements, {
@@ -119,7 +99,8 @@ function bootStage4() {
   function render() {
     const snap = engine.getSnapshot();
     bgLayer.render(ctx);
-    drawArenaPlaceholder(ctx, snap);
+    trailBuffer.render(ctx);
+    actorLayer.render(ctx, snap);
     hud.render(snap, { fps, logs });
   }
 
@@ -127,6 +108,8 @@ function bootStage4() {
     update: (dt) => {
       engine.update(dt);
       bgLayer.update(dt);
+      trailBuffer.update(dt);
+      actorLayer.update(dt, engine.getSnapshot());
     },
     render,
     maxDt,
