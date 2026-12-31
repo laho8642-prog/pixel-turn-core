@@ -133,7 +133,8 @@ export function createHudLayout(root, { buildTag, supports }) {
     fpsChip.textContent = `${fps}FPS`;
 
     queueStrip.innerHTML = "";
-    for (const item of snap.queue.slice(0, 6)) {
+    const queueItems = Array.isArray(snap.queue) ? snap.queue : [];
+for (const item of queueItems.slice(0, 6)) {
       const chip = el("span", `q-chip q-${item.id}`, `${formatQueueTag(item.id)} ${item.av}`);
       queueStrip.appendChild(chip);
     }
