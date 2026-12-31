@@ -65,22 +65,47 @@ function bootStage4() {
   const fxOverlay = createFxOverlay(W, H);
   const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
 
-  bus.on(BATTLE_EVENTS.BATTLE_RESET, () => {
-    logs.length = 0;
-    actorLayer.resetActors();
-    pushLog("Bắt đầu trận mới — dữ liệu sạch.");
-  });
-  bus.on(BATTLE_EVENTS.ACTION_EXECUTED, (p) => {
-    if (p?.actorId === "main") {
+  let prevMainHp = engine.getSnapshot().main.hp;
+  let prevBossHp = engine.getSnapshot().boss.hp;
+  let prevTurn = engine.getSnapshot().turnCount;
+
+  function triggerCombatFxFromDelta(snap) {
+    if (snap.turnCount < prevTurn || (snap.turnCount === 1 && snap.boss.hp === snap.boss.maxHp && prevMainHp === 0)) {
+      actorLayer.resetActors();
+      prevMainHp = snap.main.hp;
+      prevBossHp = snap.boss.hp;
+      prevTurn = snap.turnCount;
+      return;
+    }
+
+    if (snap.boss.hp < prevBossHp) {
       actorLayer.playAttack("main", "#fb923c");
-      actorLayer.playHit("boss", { isBroken: engine.getSnapshot().boss.isBroken, isHeavy: false });
+      actorLayer.playHit("boss", { isBroken: snap.boss.isBroken, isHeavy: false });
       fxOverlay.triggerShake(3.5, 0.14);
-    } else if (p?.actorId === "boss") {
+    }
+    if (snap.main.hp < prevMainHp) {
       actorLayer.playAttack("boss", "#ef4444");
       actorLayer.playHit("main", { isHeavy: true });
       fxOverlay.triggerShake(5.5, 0.22);
       fxOverlay.triggerHitStop(0.05);
     }
+
+    prevMainHp = snap.main.hp;
+    prevBossHp = snap.boss.hp;
+    prevTurn = snap.turnCount;
+  }
+
+  bus.on(BATTLE_EVENTS.BATTLE_RESET, () => {
+    logs.length = 0;
+    actorLayer.resetActors();
+    const snap = engine.getSnapshot();
+    prevMainHp = snap.main.hp;
+    prevBossHp = snap.boss.hp;
+    prevTurn = snap.turnCount;
+    pushLog("Bắt đầu trận mới — dữ liệu sạch.");
+  });
+  bus.on(BATTLE_EVENTS.TURN_END, () => {
+    triggerCombatFxFromDelta(engine.getSnapshot());
   });
   bus.on(BATTLE_EVENTS.ARMOR_BREAK, (p) => {
     actorLayer.playHit("boss", { isBroken: true, isHeavy: true });
@@ -101,6 +126,7 @@ function bootStage4() {
     pushLog("Tung NỘ (cut-scene Tầng 4).");
   });
   bus.on(BATTLE_EVENTS.BATTLE_END, (p) => {
+    triggerCombatFxFromDelta(engine.getSnapshot());
     pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns} lượt).`);
   });
 
