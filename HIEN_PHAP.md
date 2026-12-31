@@ -40,8 +40,8 @@ assets/        (CHỈ dùng từ Tầng 4 — PNG nền trong suốt, 0 watermar
 - Vì repo `Public`: cấm đẩy tên, logo hoặc sprite Pokémon gốc của Nintendo.
 
 ## 5. Lộ trình cổng kiểm soát (Gate)
-- [ ] **Tầng Móng:** Repo `pixel-turn-core`, Pages nhánh `main`, file `HIEN_PHAP.md`.
-- [ ] **Tầng 0:** Khung `index.html` + `style.css` + `src/main.js` + hộp báo lỗi màn hình đỏ (test thực trên POCO M7 Pro 5G).
+- [X] **Tầng Móng:** Repo `pixel-turn-core`, Pages nhánh `main`, file `HIEN_PHAP.md`.
+- [X] **Tầng 0:** Khung `index.html` + `style.css` + `src/main.js` + hộp báo lỗi màn hình đỏ (test thực trên POCO M7 Pro 5G).
 - [ ] **Tầng 1:** `config.js` + `game_loop.js` (trần `dt`) + `data/` thuần dữ liệu.
 - [ ] **Tầng 2:** Battle Engine "mù" + Event Bus + Reset sạch — test 10 trận hộp xám không kẹt lượt.
 - [ ] **Tầng 3:** Giao diện màn ngang 2 ngón cái (tay trái 3 SP có số `1-2-3`, tay phải 3 nút Chính, mép trên thanh lượt/HP/Break).
