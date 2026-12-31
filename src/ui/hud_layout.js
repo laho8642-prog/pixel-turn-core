@@ -56,9 +56,9 @@ export function createHudLayout(root, { buildTag, supports }) {
   const actionGroup = el("div", "hud-action-group");
   const logBtn = el("button", "btn btn-ghost", "NHẬT KÝ");
   const resetBtn = el("button", "btn btn-ghost btn-danger", "ĐẶT LẠI");
-  const devErrBtn = el("button", "btn btn-ghost", "LỖI");
+  const soundBtn = el("button", "btn btn-ghost", "ÂM BẬT");
   const fpsChip = el("span", "chip chip-fps", "60FPS");
-  actionGroup.append(logBtn, resetBtn, devErrBtn, fpsChip);
+  actionGroup.append(logBtn, resetBtn, soundBtn, fpsChip);
   topBar.append(statusGroup, actionGroup);
 
   const queueStrip = el("div", "hud-queue");
@@ -165,7 +165,7 @@ export function createHudLayout(root, { buildTag, supports }) {
     const turnCount = num(snap.turnCount ?? snap.turn, 1);
     const sp = num(snap.sp ?? snap.skillPoints, 3);
     const maxSp = Math.max(1, num(snap.maxSp ?? snap.spMax, 5));
-    const outcome = snap.outcome || "ongoing";
+    const outcome = snap.phase === "win" || snap.phase === "lose" ? snap.phase : "ongoing";
 
     turnChip.textContent = `LƯỢT ${turnCount}`;
     phaseChip.textContent = outcome === "win" ? "THẮNG" : outcome === "lose" ? "THUA" : "CHỌN LỆNH";
@@ -246,7 +246,7 @@ export function createHudLayout(root, { buildTag, supports }) {
   }
 
   return Object.freeze({
-    elements: { basicBtn, skillBtn, ultBtn, spButtons, resetBtn, logBtn, closeLogBtn, devErrorBtn: devErrBtn },
+    elements: { basicBtn, skillBtn, ultBtn, spButtons: Object.fromEntries(spButtons), resetBtn, logBtn, closeLogBtn, soundBtn },
     armResetConfirm,
     setLogOpen,
     toggleLog,
