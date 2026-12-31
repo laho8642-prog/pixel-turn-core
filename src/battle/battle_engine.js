@@ -23,7 +23,20 @@ export const PHASE = Object.freeze({
 
 const DURATION = Object.freeze({ main: 0.55, boss: 0.6, sp: 0.45, ult: 0.85 });
 
-export function createBattleEngine({ bus, rng = Math.random } = {}) {
+function toStatusDetails(statusMap) {
+  return Object.entries(statusMap || {}).map(([id, entry]) => ({
+    id,
+    turns: Number.isFinite(entry?.remaining) ? entry.remaining : 0,
+  }));
+}
+
+export function createBattleEngine({
+  bus,
+  rng = Math.random,
+  mainDef = MAIN_UNIT,
+  bossDef = BOSS_UNIT,
+  supportDefs = SUPPORT_UNITS,
+} = {}) {
   const queue = createInterruptQueue();
   const s = {
     phase: PHASE.PLAYER_TURN,
@@ -57,7 +70,11 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     const newSpd = getEffectiveSpd(target, STATUSES);
     if (newSpd !== oldSpd) adjustAvOnSpeedChange(target, oldSpd, newSpd);
 
-    emit(BATTLE_EVENTS.STATUS_APPLIED, { targetId: target.id, statusId, duration: target.statuses[statusId].remaining });
+    emit(BATTLE_EVENTS.STATUS_APPLIED, {
+      targetId: target.id,
+      statusId,
+      duration: target.statuses[statusId].remaining,
+    });
     return true;
   }
 
@@ -85,7 +102,11 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     const effAtk = attacker.atk * (1 + atkBonus);
     const defC = CONFIG.battle.defFormulaConstant;
     const defMult = defC / (defC + target.def);
-    const brokenMult = target.isBroken ? CONFIG.breakSystem.brokenDmgMult : 1;
+    const targetBreakMult =
+      Number.isFinite(target.breakMult) && target.breakMult >= 1
+        ? target.breakMult
+        : CONFIG.breakSystem.brokenDmgMult;
+    const brokenMult = target.isBroken ? targetBreakMult : 1;
     return Math.max(1, Math.round(effAtk * skill.powerMult * defMult * brokenMult));
   }
 
@@ -128,6 +149,7 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
       breakRes = applyBreakDamage(target, skill.element, skill.breakValue, {
         pushbackRatio: CONFIG.breakSystem.defaultPushbackRatio,
         actionValueBase: CONFIG.battle.actionValueBase,
+        toughnessPerBar: CONFIG.breakSystem.toughnessPerBar,
         bus,
         events: BATTLE_EVENTS,
       });
@@ -175,7 +197,9 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     }
     if (skill.shieldAmount) {
       target.shield = Math.max(target.shield, skill.shieldAmount);
-      applyStatus(target, "shield", STATUSES.shield.defaultDuration, { justApplied: caster.side === target.side });
+      applyStatus(target, "shield", STATUSES.shield.defaultDuration, {
+        justApplied: caster.side === target.side,
+      });
       emit(BATTLE_EVENTS.SHIELD_APPLIED, { targetId: target.id, amount: target.shield });
       text = `KHIEN ${target.shield}`;
     }
@@ -189,8 +213,8 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
         const stTarget = skill.target === "enemy" ? s.boss : target;
         applyStatus(stTarget, st.id, st.duration, { justApplied: caster.id === stTarget.id });
       }
-      if (skill.telegraphDanger) {
-        caster.telegraph = BOSS_UNIT.pattern[(caster.patternIndex + 1) % BOSS_UNIT.pattern.length];
+      if (skill.telegraphDanger && Array.isArray(caster.pattern) && caster.pattern.length > 0) {
+        caster.telegraph = caster.pattern[(caster.patternIndex + 1) % caster.pattern.length];
         text = "NAP DON!";
       }
     }
@@ -200,9 +224,14 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
   function startMainAction(skillId) {
     const skill = SKILLS[skillId];
     if (s.phase !== PHASE.PLAYER_TURN || !skill) return { ok: false, reason: "busy" };
-    if (skill.spDelta < 0 && s.skillPoints < Math.abs(skill.spDelta)) return { ok: false, reason: "no_sp" };
+    if (skill.spDelta < 0 && s.skillPoints < Math.abs(skill.spDelta)) {
+      return { ok: false, reason: "no_sp" };
+    }
 
-    s.skillPoints = Math.max(0, Math.min(CONFIG.battle.maxSkillPoints, s.skillPoints + (skill.spDelta || 0)));
+    s.skillPoints = Math.max(
+      0,
+      Math.min(CONFIG.battle.maxSkillPoints, s.skillPoints + (skill.spDelta || 0))
+    );
     s.main.energy = Math.min(s.main.maxEnergy, s.main.energy + (skill.energyGain || 0));
 
     s.phase = PHASE.RESOLVING;
@@ -223,7 +252,8 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     s.resumeMode = resumeMode;
     if (item.type === "ult") {
       if (s.main.energy < s.main.maxEnergy) return false;
-      const skill = SKILLS[MAIN_UNIT.skills.ult];
+      const skill = SKILLS[mainDef.skills.ult];
+      if (!skill) return false;
       s.main.energy = 0;
       s.phase = PHASE.RESOLVING;
       s.activeAction = { kind: "ult", id: skill.id, actor: s.main };
@@ -236,6 +266,7 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     const sp = s.supports.find((x) => x.id === item.id);
     if (!sp || sp.charge < sp.maxCharge) return false;
     const skill = SKILLS[sp.skillId];
+    if (!skill) return false;
     sp.charge = 0;
     s.phase = PHASE.RESOLVING;
     s.activeAction = { kind: "sp", id: sp.id, actor: sp };
@@ -259,8 +290,12 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     s.activeAction = { kind: "boss", id: boss.id, actor: boss };
     s.actionTimer = DURATION.boss;
 
-    const skillId = BOSS_UNIT.pattern[boss.patternIndex];
+    const pattern = Array.isArray(boss.pattern) ? boss.pattern : [];
+    const skillId = pattern[boss.patternIndex];
     const skill = SKILLS[skillId];
+    if (!skill) {
+      throw new Error(`Thiếu skill trong pattern Boss (${boss.id}): ${skillId}`);
+    }
     emit(BATTLE_EVENTS.ACTION_START, { casterId: boss.id, skillId });
 
     if (skill.consumesStatus && boss.statuses[skill.consumesStatus]) {
@@ -277,7 +312,7 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
       s.banner = recovered ? `HOI GIAP | BOSS ${note}` : `BOSS ${note}`;
     }
 
-    boss.patternIndex = (boss.patternIndex + 1) % BOSS_UNIT.pattern.length;
+    boss.patternIndex = (boss.patternIndex + 1) % pattern.length;
     tickStatuses(boss);
     chargeSupports(CONFIG.supportCharge.baseTurnGain);
     resetActorAv(boss, CONFIG.battle.actionValueBase, STATUSES);
@@ -329,7 +364,7 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
   function queueUlt() {
     if (s.phase === PHASE.WIN || s.phase === PHASE.LOSE) return { ok: false, reason: "ended" };
     if (s.main.energy < s.main.maxEnergy) return { ok: false, reason: "not_ready" };
-    const res = queue.enqueue("ult", MAIN_UNIT.skills.ult);
+    const res = queue.enqueue("ult", mainDef.skills.ult);
     if (!res.ok) return res;
     emit(BATTLE_EVENTS.SP_QUEUED, { id: "ult", position: res.position });
     if (s.phase === PHASE.PLAYER_TURN) startInterrupt(queue.dequeue(), "main_turn");
@@ -349,23 +384,50 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
     s.hitFlash = { main: 0, boss: 0 };
 
     s.main = {
-      id: MAIN_UNIT.id, side: "main", name: MAIN_UNIT.name, color: MAIN_UNIT.color,
-      hp: MAIN_UNIT.maxHp, maxHp: MAIN_UNIT.maxHp, shield: 0,
-      atk: MAIN_UNIT.atk, def: MAIN_UNIT.def, baseSpd: MAIN_UNIT.spd,
-      energy: MAIN_UNIT.startEnergy, maxEnergy: MAIN_UNIT.maxEnergy,
-      statuses: {}, actionValue: calcBaseAv(MAIN_UNIT.spd, avBase),
+      id: mainDef.id,
+      side: "main",
+      name: mainDef.name,
+      element: mainDef.element,
+      color: mainDef.color,
+      hp: mainDef.maxHp,
+      maxHp: mainDef.maxHp,
+      shield: 0,
+      atk: mainDef.atk,
+      def: mainDef.def,
+      baseSpd: mainDef.spd,
+      energy: mainDef.startEnergy,
+      maxEnergy: mainDef.maxEnergy,
+      statuses: {},
+      actionValue: calcBaseAv(mainDef.spd, avBase),
     };
     s.boss = {
-      id: BOSS_UNIT.id, side: "boss", name: BOSS_UNIT.name, color: BOSS_UNIT.color,
-      hp: BOSS_UNIT.maxHp, maxHp: BOSS_UNIT.maxHp, shield: 0,
-      atk: BOSS_UNIT.atk, def: BOSS_UNIT.def, baseSpd: BOSS_UNIT.spd,
-      toughness: BOSS_UNIT.maxToughness, maxToughness: BOSS_UNIT.maxToughness,
-      weaknesses: [...BOSS_UNIT.weaknesses], isBroken: false,
-      patternIndex: 0, telegraph: null, statuses: {},
-      actionValue: calcBaseAv(BOSS_UNIT.spd, avBase),
+      id: bossDef.id,
+      side: "boss",
+      name: bossDef.name,
+      element: bossDef.element,
+      color: bossDef.color,
+      hp: bossDef.maxHp,
+      maxHp: bossDef.maxHp,
+      shield: 0,
+      atk: bossDef.atk,
+      def: bossDef.def,
+      baseSpd: bossDef.spd,
+      toughness: bossDef.maxToughness,
+      maxToughness: bossDef.maxToughness,
+      breakMult: bossDef.breakMult ?? CONFIG.breakSystem.brokenDmgMult,
+      recoverToughness: bossDef.recoverToughness ?? bossDef.maxToughness,
+      weaknesses: Array.isArray(bossDef.weaknesses) ? [...bossDef.weaknesses] : [],
+      pattern: Array.isArray(bossDef.pattern) ? [...bossDef.pattern] : [],
+      isBroken: false,
+      patternIndex: 0,
+      telegraph: null,
+      statuses: {},
+      actionValue: calcBaseAv(bossDef.spd, avBase),
     };
-    s.supports = SUPPORT_UNITS.map((sp) => ({
-      ...sp, charge: sp.startCharge, statuses: {},
+    s.supports = supportDefs.map((sp) => ({
+      ...sp,
+      charge: sp.startCharge,
+      statuses: {},
     }));
     advanceToNextActor([s.main, s.boss]);
     emit(BATTLE_EVENTS.BATTLE_RESET, { turn: 1 });
@@ -380,6 +442,8 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
   }
 
   function getSnapshot() {
+    const telegraphSkillId = s.boss.telegraph;
+    const telegraphName = telegraphSkillId ? SKILLS[telegraphSkillId]?.name || telegraphSkillId : null;
     return {
       phase: s.phase,
       turnCount: s.turnCount,
@@ -388,14 +452,27 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
       banner: s.banner,
       lastResult: s.lastResult,
       hitFlash: { ...s.hitFlash },
-      main: { ...s.main, statuses: Object.keys(s.main.statuses) },
-      boss: { ...s.boss, statuses: Object.keys(s.boss.statuses) },
+      main: {
+        ...s.main,
+        statuses: Object.keys(s.main.statuses),
+        statusDetails: toStatusDetails(s.main.statuses),
+      },
+      boss: {
+        ...s.boss,
+        weaknesses: [...s.boss.weaknesses],
+        pattern: [...s.boss.pattern],
+        breakTurns: s.boss.statuses.broken?.remaining ?? 0,
+        telegraphSkillId,
+        telegraphName,
+        statuses: Object.keys(s.boss.statuses),
+        statusDetails: toStatusDetails(s.boss.statuses),
+      },
       supports: s.supports.map((sp) => ({
         ...sp,
         ready: sp.charge >= sp.maxCharge,
         queuePos: queue.getPosition("sp", sp.id),
       })),
-      ultQueuePos: queue.getPosition("ult", MAIN_UNIT.skills.ult),
+      ultQueuePos: queue.getPosition("ult", mainDef.skills.ult),
       queueCount: queue.size(),
       order: peekOrder([s.main, s.boss], 5, CONFIG.battle.actionValueBase, STATUSES),
     };
@@ -406,8 +483,8 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
   return Object.freeze({
     reset,
     update,
-    playerBasic: () => startMainAction(MAIN_UNIT.skills.basic),
-    playerSkill: () => startMainAction(MAIN_UNIT.skills.skill),
+    playerBasic: () => startMainAction(mainDef.skills.basic),
+    playerSkill: () => startMainAction(mainDef.skills.skill),
     queueSupport,
     queueUlt,
     getSnapshot,
