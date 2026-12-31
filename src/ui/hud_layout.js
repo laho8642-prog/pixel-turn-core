@@ -9,15 +9,50 @@ function num(v, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
+function setText(node, text) {
+  const next = String(text);
+  if (node.textContent !== next) node.textContent = next;
+}
+
+function setWidth(node, pct) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const next = `${clamped.toFixed(1)}%`;
+  if (node.style.width !== next) node.style.width = next;
+}
+
+function normalizeStatus(st) {
+  if (typeof st === "string") return { id: st, turns: 0 };
+  if (st && typeof st === "object") {
+    const id = String(st.id ?? st.key ?? st.type ?? st.name ?? "unknown");
+    const turns = num(st.turns ?? st.duration ?? st.remaining, 0);
+    return { id, turns };
+  }
+  return { id: String(st ?? ""), turns: 0 };
+}
+
+const warnedMissingHp = new Set();
+
 function pickUnit(snap, key) {
   const u = snap?.[key] || snap?.units?.[key] || snap?.combatants?.[key] || {};
-  const hp = num(u.hp ?? u.curHp ?? u.currentHp, 0);
-  const maxHp = Math.max(1, num(u.maxHp ?? u.hpMax, 100));
-  const shield = num(u.shield ?? u.barrier ?? u.guard, 0);
-  const energy = num(u.energy ?? u.ep ?? u.ult ?? u.np, 0);
-  const maxEnergy = Math.max(1, num(u.maxEnergy ?? u.epMax ?? u.maxUlt, 100));
-  const toughness = num(u.toughness ?? u.armor ?? u.stance, 0);
-  const maxToughness = Math.max(1, num(u.maxToughness ?? u.armorMax ?? u.maxStance, 120));
+  const rawHp = u.hp ?? u.curHp ?? u.currentHp;
+  const rawMaxHp = u.maxHp ?? u.hpMax;
+  if (
+    !warnedMissingHp.has(key) &&
+    Object.keys(u).length > 0 &&
+    (typeof rawHp !== "number" || typeof rawMaxHp !== "number")
+  ) {
+    warnedMissingHp.add(key);
+    console.warn(`[HUD] Thiếu trường hp/maxHp kiểu số ở "${key}". Các trường hiện có:`, Object.keys(u));
+  }
+
+  const hp = Math.round(num(rawHp, 0));
+  const maxHp = Math.max(1, Math.round(num(rawMaxHp, 100)));
+  const shield = Math.round(num(u.shield ?? u.barrier ?? u.guard, 0));
+  const energy = Math.round(num(u.energy ?? u.ep ?? u.ult ?? u.np, 0));
+  const maxEnergy = Math.max(1, Math.round(num(u.maxEnergy ?? u.epMax ?? u.maxUlt, 100)));
+  const toughness = Math.round(num(u.toughness ?? u.armor ?? u.stance, 0));
+  const maxToughness = Math.max(1, Math.round(num(u.maxToughness ?? u.armorMax ?? u.maxStance, 120)));
+
   return {
     name: u.name || (key === "boss" ? "Hộ Pháp Thiết" : "Chiến Binh Hỏa"),
     hp,
@@ -28,14 +63,44 @@ function pickUnit(snap, key) {
     toughness,
     maxToughness,
     isBroken: Boolean(u.isBroken ?? u.broken),
-    breakTurns: num(u.breakTurns, 0),
+    breakTurns: Math.round(num(u.breakTurns, 0)),
     telegraph: Boolean(u.telegraph ?? u.charging ?? u.danger),
-    statuses: Array.isArray(u.statuses) ? u.statuses : [],
+    statuses: Array.isArray(u.statuses) ? u.statuses.map(normalizeStatus) : [],
   };
 }
 
-const VI = { TRAN: "TRẬN", MOI: "MỚI", LUOT: "LƯỢT", CHON: "CHỌN", CHIEU: "CHIÊU", CHIEN: "CHIẾN", KY: "KỸ", DANH: "ĐÁNH", HOI: "HỒI", GIAP: "GIÁP", VO: "VỠ", NE: "NÉ", DON: "ĐÒN", NAP: "NẠP", HUT: "HỤT", MU: "MÙ", THANG: "THẮNG", NO: "NỘ", KHIEN: "KHIÊN", SHIELD: "KHIÊN TRẬN", HEAL: "LƯU QUANG", BLIND: "LÔI MÙ" };
-const ST = { blind: "MÙ", atk_up: "TĂNG CÔNG", spd_up: "TĂNG TỐC", shield: "KHIÊN", charged: "TỤ LỰC" };
+const VI = {
+  TRAN: "TRẬN",
+  MOI: "MỚI",
+  LUOT: "LƯỢT",
+  CHON: "CHỌN",
+  CHIEU: "CHIÊU",
+  CHIEN: "CHIẾN",
+  KY: "KỸ",
+  DANH: "ĐÁNH",
+  HOI: "HỒI",
+  GIAP: "GIÁP",
+  VO: "VỠ",
+  NE: "NÉ",
+  DON: "ĐÒN",
+  NAP: "NẠP",
+  HUT: "HỤT",
+  MU: "MÙ",
+  THANG: "THẮNG",
+  NO: "NỘ",
+  KHIEN: "KHIÊN",
+  SHIELD: "KHIÊN TRẬN",
+  HEAL: "LƯU QUANG",
+  BLIND: "LÔI MÙ",
+};
+
+const ST = {
+  blind: "MÙ",
+  atk_up: "TĂNG CÔNG",
+  spd_up: "TĂNG TỐC",
+  shield: "KHIÊN",
+  charged: "TỤ LỰC",
+};
 
 function formatQueueTag(id) {
   if (id === "main" || id === "player") return "TA";
@@ -43,7 +108,7 @@ function formatQueueTag(id) {
   return String(id || "").toUpperCase();
 }
 
-export function createHudLayout(root, { buildTag, supports }) {
+export function createHudLayout(root, { buildTag, supports = [] }) {
   root.innerHTML = "";
 
   const topBar = el("div", "hud-top");
@@ -127,7 +192,7 @@ export function createHudLayout(root, { buildTag, supports }) {
 
   let logOpen = false;
   let lastLogSig = "";
-  let resetConfirmTimer = 0;
+  let resetConfirmDeadline = 0;
 
   function setLogOpen(next) {
     logOpen = Boolean(next);
@@ -139,83 +204,89 @@ export function createHudLayout(root, { buildTag, supports }) {
   }
 
   function armResetConfirm() {
-    if (resetConfirmTimer > 0) {
-      resetConfirmTimer = 0;
-      resetBtn.textContent = "ĐẶT LẠI";
+    const now = performance.now();
+    if (resetConfirmDeadline > now) {
+      resetConfirmDeadline = 0;
+      setText(resetBtn, "ĐẶT LẠI");
       resetBtn.classList.remove("btn-confirm");
       return true;
     }
-    resetConfirmTimer = 3.0;
-    resetBtn.textContent = "XÁC NHẬN?";
+    resetConfirmDeadline = now + 3000;
+    setText(resetBtn, "XÁC NHẬN?");
     resetBtn.classList.add("btn-confirm");
     return false;
   }
 
   function render(snap = {}, { fps = 0, logs = [] } = {}) {
-    if (resetConfirmTimer > 0) {
-      resetConfirmTimer = Math.max(0, resetConfirmTimer - 1 / 60);
-      if (resetConfirmTimer === 0) {
-        resetBtn.textContent = "ĐẶT LẠI";
-        resetBtn.classList.remove("btn-confirm");
-      }
+    if (resetConfirmDeadline > 0 && performance.now() >= resetConfirmDeadline) {
+      resetConfirmDeadline = 0;
+      setText(resetBtn, "ĐẶT LẠI");
+      resetBtn.classList.remove("btn-confirm");
     }
 
     const boss = pickUnit(snap, "boss");
     const main = pickUnit(snap, "main");
-    const turnCount = num(snap.turnCount ?? snap.turn, 1);
-    const sp = num(snap.sp ?? snap.skillPoints, 3);
-    const maxSp = Math.max(1, num(snap.maxSp ?? snap.spMax, 5));
+    const turnCount = Math.round(num(snap.turnCount ?? snap.turn, 1));
+    const sp = Math.round(num(snap.sp ?? snap.skillPoints, 3));
+    const maxSp = Math.max(1, Math.round(num(snap.maxSp ?? snap.spMax, 5)));
     const outcome = snap.phase === "win" || snap.phase === "lose" ? snap.phase : "ongoing";
 
-    turnChip.textContent = `LƯỢT ${turnCount}`;
-    phaseChip.textContent = outcome === "win" ? "THẮNG" : outcome === "lose" ? "THUA" : "CHỌN LỆNH";
-    spChip.textContent = `SP ${sp}/${maxSp}`;
-    fpsChip.textContent = `${num(fps, 60)}FPS`;
+    setText(turnChip, `LƯỢT ${turnCount}`);
+    setText(phaseChip, outcome === "win" ? "THẮNG" : outcome === "lose" ? "THUA" : "CHỌN LỆNH");
+    setText(spChip, `SP ${sp}/${maxSp}`);
+    setText(fpsChip, `${Math.round(num(fps, 60))}FPS`);
 
-    const queue = snap.order || [];
-    const sig = queue.join();
-    if (queueStrip.dataset.sig !== sig) {
-      queueStrip.dataset.sig = sig;
+    const queue = Array.isArray(snap.order) ? snap.order : [];
+    const queueSig = queue.join(",");
+    if (queueStrip.dataset.sig !== queueSig) {
+      queueStrip.dataset.sig = queueSig;
       queueStrip.replaceChildren(...queue.map((id) => el("span", `q-chip q-${id}`, formatQueueTag(id))));
     }
 
-    bossName.textContent = boss.name;
-    bossHpFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`;
-    bossHpText.textContent = `HP ${boss.hp}/${boss.maxHp}`;
-    bossArmorFill.style.width = `${Math.max(0, Math.min(100, (boss.toughness / boss.maxToughness) * 100))}%`;
-    bossArmorText.textContent = boss.isBroken
-      ? `VỠ GIÁP (${boss.breakTurns} lượt)`
-      : `GIÁP ${boss.toughness}/${boss.maxToughness}`;
+    setText(bossName, boss.name);
+    setWidth(bossHpFill, (boss.hp / boss.maxHp) * 100);
+    setText(bossHpText, `HP ${boss.hp}/${boss.maxHp}`);
+    setWidth(bossArmorFill, (boss.toughness / boss.maxToughness) * 100);
+    setText(
+      bossArmorText,
+      boss.isBroken
+        ? `VỠ GIÁP (${boss.breakTurns} lượt)`
+        : `GIÁP ${boss.toughness}/${boss.maxToughness}`
+    );
 
     bossTag.classList.toggle("hidden", !boss.telegraph && !boss.isBroken);
-    bossTag.textContent = boss.isBroken ? "VỠ GIÁP" : "NGUY!";
+    setText(bossTag, boss.isBroken ? "VỠ GIÁP" : "NGUY!");
 
-    bossStatusRow.innerHTML = "";
-    for (const st of boss.statuses) {
-      const label = ST[st] || st;
-      const turns = typeof st === "object" && st !== null ? num(st.turns, 0) : 0;
-      bossStatusRow.appendChild(el("span", "st-pill", turns > 0 ? `${label} ${turns}` : label));
+    const statusSig = boss.statuses.map((s) => `${s.id}:${s.turns}`).join("|");
+    if (bossStatusRow.dataset.sig !== statusSig) {
+      bossStatusRow.dataset.sig = statusSig;
+      bossStatusRow.replaceChildren(
+        ...boss.statuses.map((s) => {
+          const label = ST[s.id] || s.id;
+          return el("span", "st-pill", s.turns > 0 ? `${label} ${s.turns}` : label);
+        })
+      );
     }
 
-    mainName.textContent = main.name;
-    mainHpFill.style.width = `${Math.max(0, Math.min(100, (main.hp / main.maxHp) * 100))}%`;
-    mainHpText.textContent = `HP ${main.hp}/${main.maxHp}`;
+    setText(mainName, main.name);
+    setWidth(mainHpFill, (main.hp / main.maxHp) * 100);
+    setText(mainHpText, `HP ${main.hp}/${main.maxHp}`);
     mainShieldTag.classList.toggle("hidden", main.shield <= 0);
-    mainShieldTag.textContent = `KHIÊN ${main.shield}`;
+    setText(mainShieldTag, `KHIÊN ${main.shield}`);
 
-    mainEpFill.style.width = `${Math.max(0, Math.min(100, (main.energy / main.maxEnergy) * 100))}%`;
-    mainEpText.textContent = `NỘ ${main.energy}/${main.maxEnergy}`;
+    setWidth(mainEpFill, (main.energy / main.maxEnergy) * 100);
+    setText(mainEpText, `NỘ ${main.energy}/${main.maxEnergy}`);
 
-    const supportMap = Object.fromEntries((snap.supports || []).map((s) => [s.id, s]));
+    const supportMap = Object.fromEntries((Array.isArray(snap.supports) ? snap.supports : []).map((s) => [s.id, s]));
     for (const spItem of supports) {
       const slot = spButtons.get(spItem.id);
       const state = supportMap[spItem.id] || {};
       if (!slot) continue;
-      const charge = num(state.charge, 0);
+      const charge = Math.round(Math.min(100, Math.max(0, num(state.charge, 0))));
       const queued = num(state.queuePos, 0) > 0;
       const ready = Boolean(state.ready ?? charge >= 100);
-      slot.fill.style.width = `${Math.min(100, Math.max(0, charge))}%`;
-      slot.meter.textContent = queued ? `#${num(state.queuePos, 1)}` : `${charge}%`;
+      setWidth(slot.fill, charge);
+      setText(slot.meter, queued ? `#${Math.round(num(state.queuePos, 1))}` : `${charge}%`);
       slot.btn.disabled = !ready || outcome !== "ongoing";
       slot.btn.classList.toggle("is-ready", ready);
       slot.btn.classList.toggle("is-queued", queued);
@@ -227,7 +298,7 @@ export function createHudLayout(root, { buildTag, supports }) {
     ultBtn.disabled = busy || main.energy < main.maxEnergy;
 
     if (snap.banner) {
-      banner.textContent = String(snap.banner).replace(/[A-Z]+/g, (w) => VI[w] || w);
+      setText(banner, String(snap.banner).replace(/\b[A-Z]+\b/g, (w) => VI[w] || w));
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -237,16 +308,22 @@ export function createHudLayout(root, { buildTag, supports }) {
       const sig = logs.join("|");
       if (sig !== lastLogSig) {
         lastLogSig = sig;
-        logList.innerHTML = "";
-        for (const line of logs) {
-          logList.appendChild(el("div", "log-line", line));
-        }
+        logList.replaceChildren(...logs.map((line) => el("div", "log-line", line)));
       }
     }
   }
 
   return Object.freeze({
-    elements: { basicBtn, skillBtn, ultBtn, spButtons: Object.fromEntries(spButtons), resetBtn, logBtn, closeLogBtn, soundBtn },
+    elements: {
+      basicBtn,
+      skillBtn,
+      ultBtn,
+      spButtons: Object.fromEntries(spButtons),
+      resetBtn,
+      logBtn,
+      closeLogBtn,
+      soundBtn,
+    },
     armResetConfirm,
     setLogOpen,
     toggleLog,
