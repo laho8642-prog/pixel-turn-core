@@ -13,6 +13,7 @@
 - **Cấm `sw.js`:** Tuyệt đối không thêm Service Worker cho tới khi xong Tầng 5.
 
 ## 2. Cấu trúc thư mục chuẩn
+```
 index.html
 style.css
 HIEN_PHAP.md
@@ -24,7 +25,7 @@ src/
   ui/          (hud_layout.js, input_handler.js)
   render/      (bg_layer.js, trail_buffer.js, actor_layer.js, fx_overlay.js)
 assets/        (CHỈ dùng từ Tầng 4 — PNG nền trong suốt, 0 watermark, 0 ảnh JPG)
-
+```
 ## 3. Luật chiến đấu bất di bất dịch (Học thuyết lõi)
 - **Đội hình:** 1 con Chính đứng sân góc sau vai (chết = thua ngay) + 3 con SP thuần hỗ trợ ngoài sân (Hồi máu, Khiên, Làm mù, Khống chế, Tăng dame/tốc, Sát thương).
 - **Nút con Chính (3 nút kiểu HSR):** Đánh thường (hồi Điểm chiến kỹ + nạp SP) / Chiến kỹ (đốt Điểm tạo đột biến) / Nộ (full cut-scene pixel).
