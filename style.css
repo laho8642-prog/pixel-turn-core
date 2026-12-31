@@ -15,24 +15,27 @@ body {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
-#app,
-#game-wrap {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  background: #060b14;
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#rotate-hint {
+  display: none;
 }
 
 #game-canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  aspect-ratio: 16 / 9;
   image-rendering: pixelated;
 }
 
 #hud-layer {
   position: fixed;
-  inset: 0;
+  inset: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   pointer-events: none;
   z-index: 10;
 }
@@ -106,12 +109,12 @@ body {
 /* Hàng lượt */
 .hud-queue {
   position: absolute;
-  top: 40px;
-  left: 8px;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
-  max-width: 55vw;
+  width: max-content;
 }
 
 .q-chip {
@@ -135,12 +138,12 @@ body {
 }
 
 .boss-card {
-  top: 66px;
-  left: 8px;
+  top: 40px;
+  right: 8px;
 }
 
 .main-card {
-  bottom: 84px;
+  top: 40px;
   left: 8px;
 }
 
@@ -224,8 +227,9 @@ body {
 }
 
 .battle-banner {
-  position: fixed;
-  top: 46%;
+  position: absolute;
+  white-space: nowrap;
+  top: 52px;
   left: 50%;
   transform: translate(-50%, -50%);
   padding: 6px 14px;
@@ -241,24 +245,26 @@ body {
 /* Cụm nút SP & Lệnh */
 .sp-dock,
 .cmd-dock {
-  position: fixed;
-  right: 8px;
+  position: absolute;
   display: flex;
   gap: 6px;
   pointer-events: auto;
 }
 
 .sp-dock {
-  bottom: 48px;
+  left: 8px;
+  bottom: 8px;
 }
 
 .cmd-dock {
+  right: 8px;
   bottom: 8px;
 }
 
 .sp-btn,
 .cmd-btn {
   position: relative;
+  min-height: 44px;
   overflow: hidden;
   border-radius: 5px;
   border: 1px solid rgba(148, 163, 184, 0.35);
@@ -355,11 +361,19 @@ body {
 }
 
 @media (orientation: portrait) {
+  .unit-card { width: calc(50% - 12px); }
+  .boss-card, .main-card { top: 96px; }
+  .hud-queue { top: 70px; }
+  .battle-banner { top: 220px; }
+  .sp-dock, .cmd-dock { left: 8px; right: 8px; }
+  .sp-dock { bottom: 60px; }
+  .sp-btn, .cmd-btn { flex: 1; }
+
   .rotate-hint {
     position: fixed;
     left: 8px;
     right: 8px;
-    bottom: 8px;
+    bottom: 120px;
     display: block;
     text-align: center;
     padding: 5px 8px;
