@@ -191,7 +191,7 @@ export function createBattleEngine({ bus, rng = Math.random } = {}) {
       }
       if (skill.telegraphDanger) {
         caster.telegraph = BOSS_UNIT.pattern[(caster.patternIndex + 1) % BOSS_UNIT.pattern.length];
-        text = "BOSS NAP DON!";
+        text = "NAP DON!";
       }
     }
     return text;
