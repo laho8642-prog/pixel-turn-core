@@ -1,0 +1,67 @@
+export const MAIN_UNIT = Object.freeze({
+  id: "main_01",
+  name: "Chiến Binh Hỏa",
+  element: "ember",
+  color: "#f97316",
+  maxHp: 320,
+  atk: 48,
+  def: 20,
+  spd: 112,
+  maxEnergy: 100,
+  startEnergy: 40,
+  skills: Object.freeze({
+    basic: "main_basic",
+    skill: "main_skill",
+    ult: "main_ult",
+  }),
+});
+
+export const SUPPORT_UNITS = Object.freeze([
+  Object.freeze({
+    id: "sp_01",
+    name: "Khiên Ảnh",
+    roleLabel: "Khiên/Công+",
+    element: "guard",
+    color: "#38bdf8",
+    skillId: "sp_shield_buff",
+    maxCharge: 100,
+    startCharge: 100,
+    chargeMult: 1.1,
+  }),
+  Object.freeze({
+    id: "sp_02",
+    name: "Lưu Dược",
+    roleLabel: "Hồi/Tốc+",
+    element: "frost",
+    color: "#34d399",
+    skillId: "sp_heal_haste",
+    maxCharge: 100,
+    startCharge: 70,
+    chargeMult: 1.0,
+  }),
+  Object.freeze({
+    id: "sp_03",
+    name: "Lôi Mù",
+    roleLabel: "Dame/Mù/Phá",
+    element: "spark",
+    color: "#a78bfa",
+    skillId: "sp_spark_blind",
+    maxCharge: 100,
+    startCharge: 100,
+    chargeMult: 0.9,
+  }),
+]);
+
+export const BOSS_UNIT = Object.freeze({
+  id: "boss_01",
+  name: "Hộ Pháp Thiết",
+  element: "steel",
+  color: "#94a3b8",
+  maxHp: 1100,
+  atk: 54,
+  def: 22,
+  spd: 92,
+  maxToughness: 4,
+  weaknesses: Object.freeze(["ember", "spark"]),
+  pattern: Object.freeze(["boss_strike", "boss_charge", "boss_slam"]),
+});
