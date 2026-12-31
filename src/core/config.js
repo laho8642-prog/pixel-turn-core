@@ -1,5 +1,5 @@
 export const CONFIG = Object.freeze({
-  build: "t3.1",
+  build: "t5.b",
 
   display: Object.freeze({
     logicalWidth: 480,
@@ -20,6 +20,7 @@ export const CONFIG = Object.freeze({
   breakSystem: Object.freeze({
     minBars: 3,
     maxBars: 5,
+    toughnessPerBar: 30,
     brokenDmgMult: 1.5,
     defaultPushbackRatio: 0.85,
     recoverControlImmuneTurns: 1,
