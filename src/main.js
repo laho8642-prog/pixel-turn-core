@@ -4,8 +4,8 @@ import { CONFIG } from "./core/config.js";
 import { installErrorOverlay, reportError } from "./core/error_overlay.js";
 import { BATTLE_EVENTS, createEventBus } from "./core/event_bus.js";
 import { createGameLoop } from "./core/game_loop.js";
-import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { bindRecords, loadSave, writeSave } from "./core/save.js";
+import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
 import { createActorLayer } from "./render/actor_layer.js";
@@ -16,6 +16,30 @@ import { createHudLayout } from "./ui/hud_layout.js";
 import { bindInputHandlers } from "./ui/input_handler.js";
 
 installErrorOverlay({ enabled: CONFIG.dev.enableErrorOverlay });
+
+function normalizeStatusList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((st) => {
+    if (typeof st === "string") return { id: st, turns: 0 };
+    if (st && typeof st === "object") {
+      return {
+        id: String(st.id ?? st.key ?? st.type ?? st.name ?? ""),
+        turns: Number.isFinite(st.turns) ? st.turns : 0,
+      };
+    }
+    return { id: String(st ?? ""), turns: 0 };
+  });
+}
+
+function getStatusKey(list) {
+  return normalizeStatusList(list)
+    .map((s) => `${s.id}:${s.turns}`)
+    .join(",");
+}
+
+function hasStatusId(list, targetId) {
+  return normalizeStatusList(list).some((s) => s.id === targetId);
+}
 
 function validateDataIntegrity() {
   for (const id of Object.values(MAIN_UNIT.skills)) {
@@ -45,8 +69,17 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
   let prevMainHp = initSnap?.main?.hp ?? 0;
   let prevMainShield = initSnap?.main?.shield ?? 0;
   let prevBossHp = initSnap?.boss?.hp ?? 0;
-  let prevBossStatuses = (initSnap?.boss?.statuses || []).join(",");
+  let prevBossHasBlind = hasStatusId(initSnap?.boss?.statuses, "blind");
   let prevTurn = initSnap?.turnCount ?? 1;
+  let suppressBossHitUntil = 0;
+
+  function syncPrev(snap, turnCount) {
+    prevMainHp = snap.main.hp;
+    prevMainShield = snap.main.shield ?? 0;
+    prevBossHp = snap.boss.hp;
+    prevBossHasBlind = hasStatusId(snap.boss.statuses, "blind");
+    prevTurn = turnCount;
+  }
 
   function syncDelta(snap) {
     if (!snap?.main || !snap?.boss) return;
@@ -56,28 +89,31 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
       (turnCount === 1 && snap.boss.hp === snap.boss.maxHp && prevMainHp === 0);
 
     if (isReset) {
+      suppressBossHitUntil = 0;
       actorLayer.resetActors();
-      prevMainHp = snap.main.hp;
-      prevMainShield = snap.main.shield ?? 0;
-      prevBossHp = snap.boss.hp;
-      prevBossStatuses = (snap.boss.statuses || []).join(",");
-      prevTurn = turnCount;
+      syncPrev(snap, turnCount);
       return;
     }
 
     const curShield = snap.main.shield ?? 0;
     if (curShield > prevMainShield) fxOverlay.triggerSupportCast("shield");
     if (snap.main.hp > prevMainHp) fxOverlay.triggerSupportCast("heal");
-    const curBossStatuses = (snap.boss.statuses || []).join(",");
-    if (curBossStatuses.includes("blind") && !prevBossStatuses.includes("blind")) {
+
+    const curBossHasBlind = hasStatusId(snap.boss.statuses, "blind");
+    if (curBossHasBlind && !prevBossHasBlind) {
       fxOverlay.triggerSupportCast("blind");
     }
 
     if (snap.boss.hp < prevBossHp) {
-      actorLayer.playAttack("main", "#fb923c");
-      actorLayer.playHit("boss", { isBroken: Boolean(snap.boss.isBroken), isHeavy: false });
-      fxOverlay.triggerShake(3.5, 0.14);
+      if (suppressBossHitUntil > performance.now()) {
+        suppressBossHitUntil = 0;
+      } else {
+        actorLayer.playAttack("main", "#fb923c");
+        actorLayer.playHit("boss", { isBroken: Boolean(snap.boss.isBroken), isHeavy: false });
+        fxOverlay.triggerShake(3.5, 0.14);
+      }
     }
+
     if (snap.main.hp < prevMainHp) {
       actorLayer.playAttack("boss", "#ef4444");
       actorLayer.playHit("main", { isHeavy: true });
@@ -85,22 +121,17 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
       fxOverlay.triggerHitStop(0.05);
     }
 
-    prevMainHp = snap.main.hp;
-    prevMainShield = curShield;
-    prevBossHp = snap.boss.hp;
-    prevBossStatuses = curBossStatuses;
-    prevTurn = turnCount;
+    syncPrev(snap, turnCount);
   }
 
   handlers.set(BATTLE_EVENTS.BATTLE_RESET, () => {
     clearLogs();
+    suppressBossHitUntil = 0;
     actorLayer.resetActors();
     const snap = engine.getSnapshot();
-    prevMainHp = snap?.main?.hp ?? 0;
-    prevMainShield = snap?.main?.shield ?? 0;
-    prevBossHp = snap?.boss?.hp ?? 0;
-    prevBossStatuses = (snap?.boss?.statuses || []).join(",");
-    prevTurn = snap?.turnCount ?? 1;
+    if (snap?.main && snap?.boss) {
+      syncPrev(snap, snap.turnCount ?? 1);
+    }
     pushLog("Bắt đầu trận mới — dữ liệu sạch.");
   });
 
@@ -124,8 +155,12 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
   });
 
   handlers.set(BATTLE_EVENTS.ULT_START, () => {
+    suppressBossHitUntil = performance.now() + 1000;
     actorLayer.playAttack("main", "#facc15");
-    actorLayer.playHit("boss", { isBroken: Boolean(engine.getSnapshot()?.boss?.isBroken), isHeavy: true });
+    actorLayer.playHit("boss", {
+      isBroken: Boolean(engine.getSnapshot()?.boss?.isBroken),
+      isHeavy: true,
+    });
     fxOverlay.triggerUltCutscene();
     pushLog("Tung NỘ (cut-scene Tầng 4).");
   });
@@ -135,15 +170,13 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
     pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns ?? 0} lượt).`);
   });
 
-  const boundNames = [];
   for (const [eventName, fn] of handlers.entries()) {
     if (validEvents.has(eventName)) {
       bus.on(eventName, fn);
-      boundNames.push(eventName);
     }
   }
 
-  return { boundNames, syncDelta };
+  return { syncDelta };
 }
 
 function bootStage4() {
@@ -179,7 +212,7 @@ function bootStage4() {
   const fxOverlay = createFxOverlay(W, H);
   const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
 
-  const { boundNames, syncDelta } = bindBattleFxEvents({
+  const { syncDelta } = bindBattleFxEvents({
     bus,
     engine,
     actorLayer,
@@ -192,7 +225,9 @@ function bootStage4() {
   bindRecords(bus, BATTLE_EVENTS, save, pushLog);
   createAudio(bus, BATTLE_EVENTS, () => save.sound);
   const { soundBtn } = hud.elements;
-  const showSound = () => (soundBtn.textContent = save.sound ? "ÂM BẬT" : "ÂM TẮT");
+  const showSound = () => {
+    soundBtn.textContent = save.sound ? "ÂM BẬT" : "ÂM TẮT";
+  };
   soundBtn.addEventListener("click", () => {
     save.sound = !save.sound;
     writeSave(save);
@@ -203,13 +238,11 @@ function bootStage4() {
   let lastObservedSnapKey = "";
   function observeSnapshotFx(snap) {
     if (!snap?.main || !snap?.boss) return;
-    const statusKey = (snap.boss.statuses || []).join(",");
-    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield ?? 0}|${snap.boss.hp}|${statusKey}`;
+    const statusSig = getStatusKey(snap.boss.statuses);
+    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield ?? 0}|${snap.boss.hp}|${statusSig}`;
     if (key === lastObservedSnapKey) return;
     lastObservedSnapKey = key;
-    if (!boundNames.includes("turn_end")) {
-      syncDelta(snap);
-    }
+    syncDelta(snap);
   }
 
   let fps = 0;
