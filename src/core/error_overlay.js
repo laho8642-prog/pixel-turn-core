@@ -46,7 +46,9 @@ function ensureOverlay() {
   copyBtn.style.cssText =
     "padding:4px 8px;border:1px solid #f87171;border-radius:4px;background:#7f1d1d;color:#fff;font:inherit;font-size:11px;";
   copyBtn.addEventListener("click", () => {
-    const text = listEl ? listEl.textContent || "" : "";
+    const text = listEl
+      ? Array.from(listEl.children).map((el) => el.textContent || "").join("\n\n")
+      : "";
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(
         () => { copyBtn.textContent = "Đã copy"; },
@@ -112,7 +114,6 @@ export function installErrorOverlay({ enabled = true } = {}) {
         reportError("JS ERROR", event.message || "Lỗi không rõ", `${where}${stack}`);
         return;
       }
-
       const target = event.target;
       if (target && target !== window) {
         const tag = target.tagName || "RESOURCE";
