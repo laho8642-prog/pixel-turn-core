@@ -4,6 +4,9 @@ export const MAIN_UNIT = Object.freeze({
   element: "ember",
   color: "#f97316",
   hp: 820,
+  maxHp: 820,
+  def: 60,
+  startEnergy: 0,
   atk: 128,
   spd: 108,
   maxEnergy: 100,
@@ -22,6 +25,9 @@ export const SUPPORT_UNITS = Object.freeze([
     color: "#38bdf8",
     skillId: "sp_shield_buff",
     chargeGain: 34,
+    chargeMult: 1,
+    maxCharge: 100,
+    startCharge: 0,
   }),
   Object.freeze({
     id: "heal",
@@ -30,6 +36,9 @@ export const SUPPORT_UNITS = Object.freeze([
     color: "#34d399",
     skillId: "sp_heal_haste",
     chargeGain: 34,
+    chargeMult: 1,
+    maxCharge: 100,
+    startCharge: 0,
   }),
   Object.freeze({
     id: "blind",
@@ -38,6 +47,9 @@ export const SUPPORT_UNITS = Object.freeze([
     color: "#a78bfa",
     skillId: "sp_spark_blind",
     chargeGain: 34,
+    chargeMult: 1,
+    maxCharge: 100,
+    startCharge: 0,
   }),
 ]);
 
@@ -48,6 +60,8 @@ export const BOSS_UNIT = Object.freeze({
   color: "#94a3b8",
   weaknesses: Object.freeze(["ember", "spark"]),
   hp: 2650,
+  maxHp: 2650,
+  def: 80,
   atk: 112,
   spd: 96,
   maxToughness: 120,
