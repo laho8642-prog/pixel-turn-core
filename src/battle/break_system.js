@@ -6,7 +6,7 @@ export function applyBreakDamage(
   boss,
   element,
   breakValue,
-  { pushbackRatio = 0.45, actionValueBase = 10000, bus = null, events = null } = {}
+  { pushbackRatio = 0.85, actionValueBase = 10000, bus = null, events = null } = {}
 ) {
   if (!boss || boss.hp <= 0 || boss.isBroken || breakValue <= 0) {
     return { applied: 0, brokenNow: false, pushback: 0, canceledCharge: false };
@@ -34,7 +34,8 @@ export function applyBreakDamage(
     boss.patternIndex = 0;
   }
 
-  const pushback = Math.round(actionValueBase * pushbackRatio);
+  const bossBaseAv = actionValueBase / Math.max(1, boss.baseSpd || 100);
+  const pushback = Math.round(bossBaseAv * pushbackRatio);
   boss.actionValue += pushback;
 
   if (bus && events) {
