@@ -17,12 +17,16 @@ export function createFxOverlay(width = 480, height = 270) {
   let hitStopTime = 0;
 
   let ultTimer = 0;
-  const ultDuration = 0.55;
+  const ultDuration = 0.78;
 
   let cutInTimer = 0;
   const cutInDuration = 0.42;
   let cutInLabel = "";
   let cutInColor = "#38bdf8";
+
+  let spEffectId = "";
+  let spEffectTimer = 0;
+  const spEffectDuration = 0.48;
 
   let frostAmount = 0;
   let flashAlpha = 0;
@@ -40,8 +44,9 @@ export function createFxOverlay(width = 480, height = 270) {
   function triggerUltCutscene() {
     ultTimer = ultDuration;
     flashColor = "#facc15";
-    flashAlpha = 0.35;
-    triggerShake(5, 0.22);
+    flashAlpha = 0.24;
+    triggerHitStop(0.11);
+    triggerShake(6, 0.28);
   }
 
   function triggerSupportCutIn(id) {
@@ -49,6 +54,22 @@ export function createFxOverlay(width = 480, height = 270) {
     cutInLabel = meta.label;
     cutInColor = meta.color;
     cutInTimer = cutInDuration;
+  }
+
+  function triggerSupportCast(id) {
+    spEffectId = id;
+    spEffectTimer = spEffectDuration;
+    if (id === "shield") {
+      flashColor = "#38bdf8";
+      flashAlpha = 0.2;
+    } else if (id === "heal") {
+      flashColor = "#34d399";
+      flashAlpha = 0.18;
+    } else if (id === "blind") {
+      flashColor = "#a78bfa";
+      flashAlpha = 0.22;
+      triggerShake(4, 0.16);
+    }
   }
 
   function triggerBreakFlash(canceledCharge = false) {
@@ -59,22 +80,15 @@ export function createFxOverlay(width = 480, height = 270) {
   }
 
   function update(dt, snap) {
-    if (hitStopTime > 0) {
-      hitStopTime = Math.max(0, hitStopTime - dt);
-    }
+    if (hitStopTime > 0) hitStopTime = Math.max(0, hitStopTime - dt);
     if (shakeTime > 0) {
       shakeTime = Math.max(0, shakeTime - dt);
       if (shakeTime === 0) shakeMagnitude = 0;
     }
-    if (ultTimer > 0) {
-      ultTimer = Math.max(0, ultTimer - dt);
-    }
-    if (cutInTimer > 0) {
-      cutInTimer = Math.max(0, cutInTimer - dt);
-    }
-    if (flashAlpha > 0) {
-      flashAlpha = Math.max(0, flashAlpha - dt * 2.4);
-    }
+    if (ultTimer > 0) ultTimer = Math.max(0, ultTimer - dt);
+    if (cutInTimer > 0) cutInTimer = Math.max(0, cutInTimer - dt);
+    if (spEffectTimer > 0) spEffectTimer = Math.max(0, spEffectTimer - dt);
+    if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
 
     const wantFrost = snap?.boss?.isBroken ? 0.22 : 0;
     frostAmount += (wantFrost - frostAmount) * Math.min(1, dt * 5);
@@ -124,28 +138,73 @@ export function createFxOverlay(width = 480, height = 270) {
     ctx.restore();
   }
 
+  function drawSupportCastEffect(ctx) {
+    if (spEffectTimer <= 0 || !spEffectId) return;
+    const p = 1 - spEffectTimer / spEffectDuration;
+    const alpha = Math.max(0, 1 - p);
+
+    ctx.save();
+    if (spEffectId === "shield") {
+      const r = 36 + p * 22;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(156, 166, r, r * 0.65, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (spEffectId === "heal") {
+      ctx.fillStyle = `rgba(52, 211, 153, ${(alpha * 0.85).toFixed(2)})`;
+      for (let i = 0; i < 7; i += 1) {
+        const px = 122 + i * 11;
+        const py = 196 - p * 46 - (i % 3) * 8;
+        ctx.fillRect(px, Math.round(py), 4, 8);
+        ctx.fillRect(px - 2, Math.round(py + 2), 8, 4);
+      }
+    } else if (spEffectId === "blind") {
+      ctx.strokeStyle = `rgba(167, 139, 250, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(192, 150);
+      ctx.lineTo(256, 128);
+      ctx.lineTo(328, 112);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawUltCutscene(ctx) {
     if (ultTimer <= 0) return;
     const t = 1 - ultTimer / ultDuration;
-    const bandH = Math.round(Math.sin(Math.min(1, t * 1.2) * Math.PI) * 34);
+    const bandTarget = t < 0.36 ? t / 0.36 : t > 0.78 ? (1 - t) / 0.22 : 1;
+    const bandH = Math.round(Math.max(0, bandTarget) * 38);
 
     ctx.save();
-    ctx.fillStyle = "rgba(6, 10, 18, 0.86)";
+    ctx.fillStyle = "rgba(6, 10, 18, 0.9)";
     ctx.fillRect(0, 0, width, bandH);
     ctx.fillRect(0, height - bandH, width, bandH);
 
-    const beamX = Math.round(t * (width + 120) - 60);
-    ctx.fillStyle = "rgba(250, 204, 21, 0.45)";
-    ctx.fillRect(beamX, height * 0.45, 72, 10);
+    if (t < 0.36) {
+      const r = Math.round(18 + (1 - t / 0.36) * 44);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(156, 154, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const strikeT = Math.min(1, (t - 0.36) / 0.42);
+      const beamX = Math.round(strikeT * (width + 140) - 70);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
+      ctx.fillRect(beamX, height * 0.45, 84, 12);
+    }
 
     ctx.fillStyle = "#fef08a";
     ctx.font = "bold 14px system-ui, sans-serif";
-    ctx.fillText("NỘ KÍCH PHÁ GIỚI", 168, height * 0.5 + 4);
+    ctx.fillText(t < 0.36 ? "TỤ LỰC..." : "NỘ KÍCH PHÁ GIỚI", 164, height * 0.5 + 4);
     ctx.restore();
   }
 
   function render(ctx) {
     drawBayerFrost(ctx);
+    drawSupportCastEffect(ctx);
 
     if (flashAlpha > 0.01) {
       ctx.save();
@@ -165,6 +224,7 @@ export function createFxOverlay(width = 480, height = 270) {
     triggerHitStop,
     triggerUltCutscene,
     triggerSupportCutIn,
+    triggerSupportCast,
     triggerBreakFlash,
     update,
     getShakeOffset,
