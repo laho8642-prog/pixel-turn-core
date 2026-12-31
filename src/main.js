@@ -1,9 +1,11 @@
 import { createBattleEngine } from "./battle/battle_engine.js";
+import { createAudio } from "./core/audio.js";
 import { CONFIG } from "./core/config.js";
 import { installErrorOverlay, reportError } from "./core/error_overlay.js";
 import { BATTLE_EVENTS, createEventBus } from "./core/event_bus.js";
 import { createGameLoop } from "./core/game_loop.js";
 import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
+import { bindRecords, loadSave, writeSave } from "./core/save.js";
 import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
 import { createActorLayer } from "./render/actor_layer.js";
@@ -186,6 +188,18 @@ function bootStage4() {
     clearLogs,
   });
 
+  const save = loadSave();
+  bindRecords(bus, BATTLE_EVENTS, save, pushLog);
+  createAudio(bus, BATTLE_EVENTS, () => save.sound);
+  const { soundBtn } = hud.elements;
+  const showSound = () => (soundBtn.textContent = save.sound ? "ÂM BẬT" : "ÂM TẮT");
+  soundBtn.addEventListener("click", () => {
+    save.sound = !save.sound;
+    writeSave(save);
+    showSound();
+  });
+  showSound();
+
   let lastObservedSnapKey = "";
   function observeSnapshotFx(snap) {
     if (!snap?.main || !snap?.boss) return;
@@ -211,11 +225,6 @@ function bootStage4() {
     },
     onToggleLog: () => hud.toggleLog(),
     onCloseLog: () => hud.setLogOpen(false),
-    onDevError: () => {
-      setTimeout(() => {
-        throw new Error(`Test chuông báo cháy (${CONFIG.build}).`);
-      }, 0);
-    },
   });
 
   function render() {
