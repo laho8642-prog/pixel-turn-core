@@ -6,6 +6,7 @@ import { createGameLoop } from "./core/game_loop.js";
 import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
+import { createBgLayer } from "./render/bg_layer.js";
 import { createHudLayout } from "./ui/hud_layout.js";
 import { bindInputHandlers } from "./ui/input_handler.js";
 
@@ -31,28 +32,8 @@ function validateDataIntegrity() {
   }
 }
 
-function drawArenaPlaceholder(ctx, W, H, snap) {
-  // Nền tối dịu 2 tầng để kiểm tra tương phản trước Tầng 4
-  ctx.fillStyle = "#162033";
-  ctx.fillRect(0, 0, W, 118);
-  ctx.fillStyle = "#1b283f";
-  ctx.fillRect(0, 118, W, H - 118);
-  ctx.fillStyle = "#263654";
-  ctx.fillRect(0, 117, W, 2);
-
-  // Bệ đứng Boss (góc trên-phải, xa camera)
-  ctx.fillStyle = "#0e1524";
-  ctx.fillRect(284, 130, 88, 16);
-  ctx.fillStyle = "#283952";
-  ctx.fillRect(288, 126, 80, 14);
-
-  // Bệ đứng Main (góc dưới-trái, sau vai)
-  ctx.fillStyle = "#0e1524";
-  ctx.fillRect(102, 180, 108, 22);
-  ctx.fillStyle = "#2e415e";
-  ctx.fillRect(106, 174, 100, 20);
-
-  // Khối đại diện Boss
+function drawArenaPlaceholder(ctx, snap) {
+  // Khối đại diện Boss (đứng trên bệ góc trên-phải)
   ctx.fillStyle = snap.hitFlash.boss > 0 ? "#ffffff" : snap.boss.color;
   ctx.fillRect(300, 76, 56, 56);
   if (snap.boss.isBroken) {
@@ -65,7 +46,7 @@ function drawArenaPlaceholder(ctx, W, H, snap) {
     ctx.strokeRect(296, 72, 64, 64);
   }
 
-  // Khối đại diện Main (sau vai)
+  // Khối đại diện Main (đứng trên bệ góc dưới-trái, sau vai)
   ctx.fillStyle = snap.hitFlash.main > 0 ? "#ffffff" : snap.main.color;
   ctx.fillRect(130, 126, 52, 54);
   if (snap.main.shield > 0) {
@@ -75,7 +56,7 @@ function drawArenaPlaceholder(ctx, W, H, snap) {
   }
 }
 
-function bootStage3() {
+function bootStage4() {
   validateDataIntegrity();
 
   const canvas = document.getElementById("game-canvas");
@@ -115,6 +96,7 @@ function bootStage3() {
   });
 
   const engine = createBattleEngine({ bus });
+  const bgLayer = createBgLayer(W, H);
   const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
 
   bindInputHandlers(hud.elements, {
@@ -136,12 +118,16 @@ function bootStage3() {
 
   function render() {
     const snap = engine.getSnapshot();
-    drawArenaPlaceholder(ctx, W, H, snap);
+    bgLayer.render(ctx);
+    drawArenaPlaceholder(ctx, snap);
     hud.render(snap, { fps, logs });
   }
 
   const loop = createGameLoop({
-    update: (dt) => engine.update(dt),
+    update: (dt) => {
+      engine.update(dt);
+      bgLayer.update(dt);
+    },
     render,
     maxDt,
     onFps: (v) => { fps = v; },
@@ -152,7 +138,7 @@ function bootStage3() {
 }
 
 try {
-  bootStage3();
+  bootStage4();
 } catch (err) {
   reportError("BOOT ERROR", err.message || String(err), err.stack || "");
 }
