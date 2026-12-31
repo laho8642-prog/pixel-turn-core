@@ -34,6 +34,9 @@ function pickUnit(snap, key) {
   };
 }
 
+const VI = { TRAN: "TRẬN", MOI: "MỚI", LUOT: "LƯỢT", CHON: "CHỌN", CHIEU: "CHIÊU", CHIEN: "CHIẾN", KY: "KỸ", DANH: "ĐÁNH", HOI: "HỒI", GIAP: "GIÁP", VO: "VỠ", NE: "NÉ", DON: "ĐÒN", NAP: "NẠP", HUT: "HỤT", MU: "MÙ", THANG: "THẮNG", NO: "NỘ", KHIEN: "KHIÊN", SHIELD: "KHIÊN TRẬN", HEAL: "LƯU QUANG", BLIND: "LÔI MÙ" };
+const ST = { blind: "MÙ", atk_up: "TĂNG CÔNG", spd_up: "TĂNG TỐC", shield: "KHIÊN", charged: "TỤ LỰC" };
+
 function formatQueueTag(id) {
   if (id === "main" || id === "player") return "TA";
   if (id === "boss" || id === "enemy") return "ĐỊCH";
@@ -97,7 +100,7 @@ export function createHudLayout(root, { buildTag, supports }) {
   const spButtons = new Map();
   for (const sp of supports) {
     const btn = el("button", "sp-btn");
-    const title = el("span", "sp-name", sp.name);
+    const title = el("span", "sp-name", `${spButtons.size + 1}. ${sp.name}`);
     const meter = el("span", "sp-meter", "0%");
     const fill = el("span", "sp-fill");
     btn.append(fill, title, meter);
@@ -169,16 +172,11 @@ export function createHudLayout(root, { buildTag, supports }) {
     spChip.textContent = `SP ${sp}/${maxSp}`;
     fpsChip.textContent = `${num(fps, 60)}FPS`;
 
-    const queue = Array.isArray(snap.queue)
-      ? snap.queue
-      : Array.isArray(snap.turnOrder)
-        ? snap.turnOrder
-        : [];
-    queueStrip.innerHTML = "";
-    for (const item of queue.slice(0, 6)) {
-      const id = typeof item === "string" ? item : item?.id;
-      const av = typeof item === "object" && item !== null ? num(item.av ?? item.value, 0) : 0;
-      queueStrip.appendChild(el("span", `q-chip q-${id}`, `${formatQueueTag(id)} ${av}`));
+    const queue = snap.order || [];
+    const sig = queue.join();
+    if (queueStrip.dataset.sig !== sig) {
+      queueStrip.dataset.sig = sig;
+      queueStrip.replaceChildren(...queue.map((id) => el("span", `q-chip q-${id}`, formatQueueTag(id))));
     }
 
     bossName.textContent = boss.name;
@@ -194,7 +192,7 @@ export function createHudLayout(root, { buildTag, supports }) {
 
     bossStatusRow.innerHTML = "";
     for (const st of boss.statuses) {
-      const label = typeof st === "string" ? st : st?.label || st?.id || "TT";
+      const label = ST[st] || st;
       const turns = typeof st === "object" && st !== null ? num(st.turns, 0) : 0;
       bossStatusRow.appendChild(el("span", "st-pill", turns > 0 ? `${label} ${turns}` : label));
     }
@@ -208,13 +206,13 @@ export function createHudLayout(root, { buildTag, supports }) {
     mainEpFill.style.width = `${Math.max(0, Math.min(100, (main.energy / main.maxEnergy) * 100))}%`;
     mainEpText.textContent = `NỘ ${main.energy}/${main.maxEnergy}`;
 
-    const supportMap = snap.supports || {};
+    const supportMap = Object.fromEntries((snap.supports || []).map((s) => [s.id, s]));
     for (const spItem of supports) {
       const slot = spButtons.get(spItem.id);
       const state = supportMap[spItem.id] || {};
       if (!slot) continue;
       const charge = num(state.charge, 0);
-      const queued = Boolean(state.queued);
+      const queued = num(state.queuePos, 0) > 0;
       const ready = Boolean(state.ready ?? charge >= 100);
       slot.fill.style.width = `${Math.min(100, Math.max(0, charge))}%`;
       slot.meter.textContent = queued ? `#${num(state.queuePos, 1)}` : `${charge}%`;
@@ -229,7 +227,7 @@ export function createHudLayout(root, { buildTag, supports }) {
     ultBtn.disabled = busy || main.energy < main.maxEnergy;
 
     if (snap.banner) {
-      banner.textContent = String(snap.banner).replace("NEW BATTLE", "TRẬN MỚI").replace("TURN", "LƯỢT");
+      banner.textContent = String(snap.banner).replace(/[A-Z]+/g, (w) => VI[w] || w);
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -248,7 +246,7 @@ export function createHudLayout(root, { buildTag, supports }) {
   }
 
   return Object.freeze({
-    elements: { basicBtn, skillBtn, ultBtn, spButtons, resetBtn, logBtn, closeLogBtn, devErrBtn },
+    elements: { basicBtn, skillBtn, ultBtn, spButtons, resetBtn, logBtn, closeLogBtn, devErrorBtn: devErrBtn },
     armResetConfirm,
     setLogOpen,
     toggleLog,
