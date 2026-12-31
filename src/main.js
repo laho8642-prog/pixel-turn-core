@@ -8,9 +8,10 @@ import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
 import { createActorLayer } from "./render/actor_layer.js";
 import { createBgLayer } from "./render/bg_layer.js";
+import { createFxOverlay } from "./render/fx_overlay.js";
+import { createTrailBuffer } from "./render/trail_buffer.js";
 import { createHudLayout } from "./ui/hud_layout.js";
 import { bindInputHandlers } from "./ui/input_handler.js";
-import { createTrailBuffer } from "./render/trail_buffer.js";
 
 installErrorOverlay({ enabled: CONFIG.dev.enableErrorOverlay });
 
@@ -57,27 +58,51 @@ function bootStage4() {
     if (logs.length > 16) logs.length = 16;
   }
 
-  bus.on(BATTLE_EVENTS.BATTLE_RESET, () => {
-    logs.length = 0;
-    pushLog("Bắt đầu trận mới — dữ liệu sạch.");
-  });
-  bus.on(BATTLE_EVENTS.ARMOR_BREAK, (p) => {
-    pushLog(`VỠ GIÁP!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
-  });
-  bus.on(BATTLE_EVENTS.BREAK_RECOVER, () => pushLog("Boss hồi giáp + gắn KHÁNG."));
-  bus.on(BATTLE_EVENTS.SP_QUEUED, (p) => pushLog(`Xếp hàng ${p.id} → #${p.position}`));
-  bus.on(BATTLE_EVENTS.SP_PRESERVED, (p) => pushLog(`Bảo lưu ${p.id} (${p.charge}%)`));
-  bus.on(BATTLE_EVENTS.ACTION_MISS, () => pushLog("Boss đánh hụt (MÙ)!"));
-  bus.on(BATTLE_EVENTS.ULT_START, () => pushLog("Tung NỘ (sẽ cắm cut-scene ở Tầng 4)."));
-  bus.on(BATTLE_EVENTS.BATTLE_END, (p) => {
-    pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns} lượt).`);
-  });
-
   const engine = createBattleEngine({ bus });
   const bgLayer = createBgLayer(W, H);
   const trailBuffer = createTrailBuffer(W, H);
   const actorLayer = createActorLayer(trailBuffer);
+  const fxOverlay = createFxOverlay(W, H);
   const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: SUPPORT_UNITS });
+
+  bus.on(BATTLE_EVENTS.BATTLE_RESET, () => {
+    logs.length = 0;
+    actorLayer.resetActors();
+    pushLog("Bắt đầu trận mới — dữ liệu sạch.");
+  });
+  bus.on(BATTLE_EVENTS.ACTION_EXECUTED, (p) => {
+    if (p?.actorId === "main") {
+      actorLayer.playAttack("main", "#fb923c");
+      actorLayer.playHit("boss", { isBroken: engine.getSnapshot().boss.isBroken, isHeavy: false });
+      fxOverlay.triggerShake(3.5, 0.14);
+    } else if (p?.actorId === "boss") {
+      actorLayer.playAttack("boss", "#ef4444");
+      actorLayer.playHit("main", { isHeavy: true });
+      fxOverlay.triggerShake(5.5, 0.22);
+      fxOverlay.triggerHitStop(0.05);
+    }
+  });
+  bus.on(BATTLE_EVENTS.ARMOR_BREAK, (p) => {
+    actorLayer.playHit("boss", { isBroken: true, isHeavy: true });
+    fxOverlay.triggerBreakFlash(Boolean(p?.canceledCharge));
+    pushLog(`VỠ GIÁP!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
+  });
+  bus.on(BATTLE_EVENTS.BREAK_RECOVER, () => pushLog("Boss hồi giáp + gắn KHÁNG."));
+  bus.on(BATTLE_EVENTS.SP_QUEUED, (p) => {
+    fxOverlay.triggerSupportCutIn(p.id);
+    pushLog(`Xếp hàng ${p.id} → #${p.position}`);
+  });
+  bus.on(BATTLE_EVENTS.SP_PRESERVED, (p) => pushLog(`Bảo lưu ${p.id} (${p.charge}%)`));
+  bus.on(BATTLE_EVENTS.ACTION_MISS, () => pushLog("Boss đánh hụt (MÙ)!"));
+  bus.on(BATTLE_EVENTS.ULT_START, () => {
+    actorLayer.playAttack("main", "#facc15");
+    actorLayer.playHit("boss", { isBroken: engine.getSnapshot().boss.isBroken, isHeavy: true });
+    fxOverlay.triggerUltCutscene();
+    pushLog("Tung NỘ (cut-scene Tầng 4).");
+  });
+  bus.on(BATTLE_EVENTS.BATTLE_END, (p) => {
+    pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns} lượt).`);
+  });
 
   bindInputHandlers(hud.elements, {
     onBasic: () => engine.playerBasic(),
@@ -98,9 +123,16 @@ function bootStage4() {
 
   function render() {
     const snap = engine.getSnapshot();
+    const shake = fxOverlay.getShakeOffset();
+
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
     bgLayer.render(ctx);
     trailBuffer.render(ctx);
     actorLayer.render(ctx, snap);
+    fxOverlay.render(ctx);
+    ctx.restore();
+
     hud.render(snap, { fps, logs });
   }
 
@@ -108,8 +140,12 @@ function bootStage4() {
     update: (dt) => {
       engine.update(dt);
       bgLayer.update(dt);
-      trailBuffer.update(dt);
-      actorLayer.update(dt, engine.getSnapshot());
+      const snap = engine.getSnapshot();
+      if (!fxOverlay.isHitStopped()) {
+        trailBuffer.update(dt);
+        actorLayer.update(dt, snap);
+      }
+      fxOverlay.update(dt, snap);
     },
     render,
     maxDt,
