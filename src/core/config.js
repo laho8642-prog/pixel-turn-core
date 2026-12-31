@@ -1,4 +1,6 @@
 export const CONFIG = Object.freeze({
+  build: "t3.0",
+
   display: Object.freeze({
     logicalWidth: 480,
     logicalHeight: 270,
