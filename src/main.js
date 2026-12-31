@@ -39,9 +39,12 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
   const validEvents = new Set(Object.values(BATTLE_EVENTS || {}));
   const handlers = new Map();
 
-  let prevMainHp = engine.getSnapshot().main.hp;
-  let prevBossHp = engine.getSnapshot().boss.hp;
-  let prevTurn = engine.getSnapshot().turnCount;
+  const initSnap = engine.getSnapshot();
+  let prevMainHp = initSnap.main.hp;
+  let prevMainShield = initSnap.main.shield;
+  let prevBossHp = initSnap.boss.hp;
+  let prevBossStatuses = (initSnap.boss.statuses || []).join(",");
+  let prevTurn = initSnap.turnCount;
 
   function syncDelta(snap) {
     const isReset =
@@ -51,9 +54,18 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
     if (isReset) {
       actorLayer.resetActors();
       prevMainHp = snap.main.hp;
+      prevMainShield = snap.main.shield;
       prevBossHp = snap.boss.hp;
+      prevBossStatuses = (snap.boss.statuses || []).join(",");
       prevTurn = snap.turnCount;
       return;
+    }
+
+    if (snap.main.shield > prevMainShield) fxOverlay.triggerSupportCast("shield");
+    if (snap.main.hp > prevMainHp) fxOverlay.triggerSupportCast("heal");
+    const curBossStatuses = (snap.boss.statuses || []).join(",");
+    if (curBossStatuses.includes("blind") && !prevBossStatuses.includes("blind")) {
+      fxOverlay.triggerSupportCast("blind");
     }
 
     if (snap.boss.hp < prevBossHp) {
@@ -69,7 +81,9 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
     }
 
     prevMainHp = snap.main.hp;
+    prevMainShield = snap.main.shield;
     prevBossHp = snap.boss.hp;
+    prevBossStatuses = curBossStatuses;
     prevTurn = snap.turnCount;
   }
 
@@ -78,7 +92,9 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
     actorLayer.resetActors();
     const snap = engine.getSnapshot();
     prevMainHp = snap.main.hp;
+    prevMainShield = snap.main.shield;
     prevBossHp = snap.boss.hp;
+    prevBossStatuses = (snap.boss.statuses || []).join(",");
     prevTurn = snap.turnCount;
     pushLog("Bắt đầu trận mới — dữ liệu sạch.");
   });
@@ -167,10 +183,10 @@ function bootStage4() {
     clearLogs,
   });
 
-  // Dự phòng an toàn: nếu event bus không có tên turn-end riêng thì vẫn bắt delta HP qua snap
   let lastObservedSnapKey = "";
   function observeSnapshotFx(snap) {
-    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.boss.hp}`;
+    const statusKey = (snap.boss.statuses || []).join(",");
+    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield}|${snap.boss.hp}|${statusKey}`;
     if (key === lastObservedSnapKey) return;
     lastObservedSnapKey = key;
     if (!boundNames.includes("turn_end")) {
