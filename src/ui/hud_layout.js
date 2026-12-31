@@ -12,7 +12,6 @@ function makeEl(tag, className = "", text = "") {
 export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   root.replaceChildren();
 
-  // Top bar
   const topBar = makeEl("div", "hud-top");
   const topLeft = makeEl("div", "hud-top-left");
   const orderRail = makeEl("div", "order-rail");
@@ -55,13 +54,9 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   topRight.append(bossCard, utilCol);
   topBar.append(topLeft, topRight);
 
-  // Banner toast
   const bannerEl = makeEl("div", "hud-banner");
 
-  // Bottom bar
   const bottomBar = makeEl("div", "hud-bottom");
-
-  // Left: 3 SP cards
   const spGroup = makeEl("div", "sp-group");
   spGroup.appendChild(makeEl("div", "group-caption", "HỖ TRỢ (SP)"));
   const spRow = makeEl("div", "sp-row");
@@ -83,7 +78,6 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   }
   spGroup.appendChild(spRow);
 
-  // Center: Main HP/Shield/Energy
   const mainHud = makeEl("div", "main-hud");
   const mainRow = makeEl("div", "main-hud-row");
   const mainNameEl = makeEl("span", "main-name");
@@ -103,7 +97,6 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   const mainPills = makeEl("div", "pill-row");
   mainHud.append(mainRow, mainHpTrack, energyRow, mainPills);
 
-  // Right: HSR 3-button cluster + Skill Points
   const actionsGroup = makeEl("div", "actions-group");
   const spPointsBox = makeEl("div", "skill-points-box");
   const spPipLabel = makeEl("span", "sp-pip-label", "Điểm CK 0/5");
@@ -133,7 +126,6 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   actionsGroup.append(spPointsBox, ultBtn, basicBtn, skillBtn);
   bottomBar.append(spGroup, mainHud, actionsGroup);
 
-  // Collapsible Log Drawer
   const logDrawer = makeEl("aside", "log-drawer");
   const logHead = makeEl("div", "log-head");
   logHead.appendChild(makeEl("span", "", "Nhật ký trận đấu"));
@@ -147,7 +139,6 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
   logFooter.appendChild(devErrorBtn);
   logDrawer.append(logHead, logList, logFooter);
 
-  // End overlay
   const endOverlay = makeEl("div", "end-overlay");
   const endCard = makeEl("div", "end-card");
   const endTitle = makeEl("div", "end-title");
@@ -159,14 +150,36 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
 
   root.append(topBar, bannerEl, bottomBar, logDrawer, endOverlay);
 
-  const cache = {
-    bossPillKey: "",
-    mainPillKey: "",
-    breakMax: 0,
-    logKey: "",
-    logOpen: false,
-  };
+  // Bộ nhớ cache tránh ghi đè DOM lặp lại mỗi khung hình
+  const mem = new WeakMap();
+  const cache = { bossPillKey: "", mainPillKey: "", breakMax: 0, logKey: "", logOpen: false, endedKey: "" };
   let breakPips = [];
+
+  function setText(el, val) {
+    let st = mem.get(el);
+    if (!st) { st = {}; mem.set(el, st); }
+    if (st.t !== val) { st.t = val; el.textContent = val; }
+  }
+
+  function setWidth(el, pct) {
+    const val = `${Math.round(pct * 10) / 10}%`;
+    let st = mem.get(el);
+    if (!st) { st = {}; mem.set(el, st); }
+    if (st.w !== val) { st.w = val; el.style.width = val; }
+  }
+
+  function setClass(el, cls) {
+    let st = mem.get(el);
+    if (!st) { st = {}; mem.set(el, st); }
+    if (st.c !== cls) { st.c = cls; el.className = cls; }
+  }
+
+  function toggleClass(el, cls, on) {
+    let st = mem.get(el);
+    if (!st) { st = {}; mem.set(el, st); }
+    const k = `b_${cls}`;
+    if (st[k] !== on) { st[k] = on; el.classList.toggle(cls, on); }
+  }
 
   function syncBreakPips(toughness, maxToughness) {
     if (cache.breakMax !== maxToughness) {
@@ -179,9 +192,7 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
         breakBars.appendChild(pip);
       }
     }
-    breakPips.forEach((pip, i) => {
-      pip.classList.toggle("is-on", i < toughness);
-    });
+    breakPips.forEach((pip, i) => toggleClass(pip, "is-on", i < toughness));
   }
 
   function syncPills(container, keyName, statusIds, telegraphId) {
@@ -205,79 +216,84 @@ export function createHudLayout(root, { buildTag = "", supports = [] } = {}) {
 
   function setLogOpen(open) {
     cache.logOpen = Boolean(open);
-    logDrawer.classList.toggle("is-open", cache.logOpen);
-    logBtn.classList.toggle("is-active", cache.logOpen);
+    toggleClass(logDrawer, "is-open", cache.logOpen);
+    toggleClass(logBtn, "is-active", cache.logOpen);
   }
 
   function render(snap, { fps = 0, logs = [] } = {}) {
     const isMyTurn = snap.phase === PHASE.PLAYER_TURN;
     const ended = snap.phase === PHASE.WIN || snap.phase === PHASE.LOSE;
 
-    turnEl.textContent = `Lượt ${snap.turnCount}`;
-    fpsEl.textContent = `FPS ${fps}`;
+    setText(turnEl, `Lượt ${snap.turnCount}`);
+    setText(fpsEl, `FPS ${fps}`);
     snap.order.forEach((side, i) => {
       const chip = orderChips[i];
       if (!chip) return;
       const isMain = side === "main";
-      chip.textContent = isMain ? "M" : "B";
-      chip.className = `order-chip ${isMain ? "is-main" : "is-boss"}${i === 0 ? " is-next" : ""}`;
+      setText(chip, isMain ? "M" : "B");
+      setClass(chip, `order-chip ${isMain ? "is-main" : "is-boss"}${i === 0 ? " is-next" : ""}`);
     });
 
-    bossNameEl.textContent = snap.boss.name;
-    bossHpText.textContent = `${snap.boss.hp}/${snap.boss.maxHp}`;
-    bossHpFill.style.width = `${(snap.boss.hp / snap.boss.maxHp) * 100}%`;
+    setText(bossNameEl, snap.boss.name);
+    setText(bossHpText, `${snap.boss.hp}/${snap.boss.maxHp}`);
+    setWidth(bossHpFill, (snap.boss.hp / snap.boss.maxHp) * 100);
     syncBreakPips(snap.boss.toughness, snap.boss.maxToughness);
-    weakEl.textContent = `Yếu: ${snap.boss.weaknesses.map((e) => ELEMENT_LABELS[e] || e).join("/")}`;
+    setText(weakEl, `Yếu: ${snap.boss.weaknesses.map((e) => ELEMENT_LABELS[e] || e).join("/")}`);
     syncPills(bossPills, "bossPillKey", snap.boss.statuses, snap.boss.telegraph);
 
-    bannerEl.textContent = snap.banner;
+    setText(bannerEl, snap.banner);
 
-    mainNameEl.textContent = snap.main.name;
-    mainHpText.textContent = snap.main.shield > 0
-      ? `${snap.main.hp}/${snap.main.maxHp} (+${snap.main.shield})`
-      : `${snap.main.hp}/${snap.main.maxHp}`;
-    mainHpFill.style.width = `${(snap.main.hp / snap.main.maxHp) * 100}%`;
-    mainShieldFill.style.width = `${Math.min(1, snap.main.shield / snap.main.maxHp) * 100}%`;
-    energyLabel.textContent = `Nộ ${snap.main.energy}%`;
-    energyFill.style.width = `${(snap.main.energy / snap.main.maxEnergy) * 100}%`;
+    setText(mainNameEl, snap.main.name);
+    setText(
+      mainHpText,
+      snap.main.shield > 0
+        ? `${snap.main.hp}/${snap.main.maxHp} (+${snap.main.shield})`
+        : `${snap.main.hp}/${snap.main.maxHp}`
+    );
+    setWidth(mainHpFill, (snap.main.hp / snap.main.maxHp) * 100);
+    setWidth(mainShieldFill, Math.min(1, snap.main.shield / snap.main.maxHp) * 100);
+    setText(energyLabel, `Nộ ${snap.main.energy}%`);
+    setWidth(energyFill, (snap.main.energy / snap.main.maxEnergy) * 100);
     syncPills(mainPills, "mainPillKey", snap.main.statuses, null);
 
     for (const sp of snap.supports) {
       const ref = spButtons[sp.id];
       if (!ref) continue;
-      ref.btn.classList.toggle("is-ready", !ended && sp.ready);
-      ref.fill.style.width = `${(sp.charge / sp.maxCharge) * 100}%`;
-      ref.pctEl.textContent = sp.ready ? "Sẵn sàng" : `${sp.charge}%`;
-      ref.badge.textContent = sp.queuePos > 0 ? String(sp.queuePos) : "";
-      ref.badge.classList.toggle("is-show", sp.queuePos > 0);
+      toggleClass(ref.btn, "is-ready", !ended && sp.ready);
+      setWidth(ref.fill, (sp.charge / sp.maxCharge) * 100);
+      setText(ref.pctEl, sp.ready ? "Sẵn sàng" : `${sp.charge}%`);
+      setText(ref.badge, sp.queuePos > 0 ? String(sp.queuePos) : "");
+      toggleClass(ref.badge, "is-show", sp.queuePos > 0);
     }
 
-    spPipLabel.textContent = `Điểm CK ${snap.skillPoints}/${snap.maxSkillPoints}`;
-    spDiamonds.forEach((d, i) => d.classList.toggle("is-on", i < snap.skillPoints));
+    setText(spPipLabel, `Điểm CK ${snap.skillPoints}/${snap.maxSkillPoints}`);
+    spDiamonds.forEach((d, i) => toggleClass(d, "is-on", i < snap.skillPoints));
 
-    basicBtn.classList.toggle("is-ready", isMyTurn);
-    skillBtn.classList.toggle("is-ready", isMyTurn && snap.skillPoints > 0);
+    toggleClass(basicBtn, "is-ready", isMyTurn);
+    toggleClass(skillBtn, "is-ready", isMyTurn && snap.skillPoints > 0);
     const ultReady = !ended && snap.main.energy >= snap.main.maxEnergy;
-    ultBtn.classList.toggle("is-ready", ultReady);
-    ultSub.textContent = ultReady ? "Sẵn sàng" : `${snap.main.energy}%`;
-    ultBadge.textContent = snap.ultQueuePos > 0 ? String(snap.ultQueuePos) : "";
-    ultBadge.classList.toggle("is-show", snap.ultQueuePos > 0);
+    toggleClass(ultBtn, "is-ready", ultReady);
+    setText(ultSub, ultReady ? "Sẵn sàng" : `${snap.main.energy}%`);
+    setText(ultBadge, snap.ultQueuePos > 0 ? String(snap.ultQueuePos) : "");
+    toggleClass(ultBadge, "is-show", snap.ultQueuePos > 0);
 
     const logKey = logs.join("\n");
     if (cache.logKey !== logKey) {
       cache.logKey = logKey;
       logList.replaceChildren();
-      for (const line of logs) {
-        logList.appendChild(makeEl("div", "log-item", line));
-      }
+      for (const line of logs) logList.appendChild(makeEl("div", "log-item", line));
     }
 
-    endOverlay.classList.toggle("is-show", ended);
-    if (ended) {
-      const win = snap.phase === PHASE.WIN;
-      endTitle.textContent = win ? "CHIẾN THẮNG!" : "THẤT BẠI!";
-      endTitle.className = `end-title ${win ? "is-win" : "is-lose"}`;
-      endSub.textContent = `Kết thúc sau ${snap.turnCount} lượt`;
+    const endedKey = ended ? `${snap.phase}|${snap.turnCount}` : "";
+    if (cache.endedKey !== endedKey) {
+      cache.endedKey = endedKey;
+      toggleClass(endOverlay, "is-show", ended);
+      if (ended) {
+        const win = snap.phase === PHASE.WIN;
+        setText(endTitle, win ? "CHIẾN THẮNG!" : "THẤT BẠI!");
+        setClass(endTitle, `end-title ${win ? "is-win" : "is-lose"}`);
+        setText(endSub, `Kết thúc sau ${snap.turnCount} lượt`);
+      }
     }
   }
 
