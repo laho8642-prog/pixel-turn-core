@@ -1,0 +1,415 @@
+import { CONFIG } from "../core/config.js";
+import { BATTLE_EVENTS } from "../core/event_bus.js";
+import { SKILLS } from "../data/skills.js";
+import { STATUSES } from "../data/statuses.js";
+import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "../data/units.js";
+import { applyBreakDamage, canApplyControl, recoverBreakIfNeeded } from "./break_system.js";
+import {
+  adjustAvOnSpeedChange,
+  advanceToNextActor,
+  calcBaseAv,
+  createInterruptQueue,
+  getEffectiveSpd,
+  peekOrder,
+  resetActorAv,
+} from "./turn_queue.js";
+
+export const PHASE = Object.freeze({
+  PLAYER_TURN: "player_turn",
+  RESOLVING: "resolving",
+  WIN: "win",
+  LOSE: "lose",
+});
+
+const DURATION = Object.freeze({ main: 0.55, boss: 0.6, sp: 0.45, ult: 0.85 });
+
+export function createBattleEngine({ bus, rng = Math.random } = {}) {
+  const queue = createInterruptQueue();
+  const s = {
+    phase: PHASE.PLAYER_TURN,
+    turnCount: 1,
+    skillPoints: 0,
+    main: null,
+    boss: null,
+    supports: [],
+    activeAction: null,
+    actionTimer: 0,
+    resumeMode: "advance",
+    banner: "",
+    lastResult: null,
+    hitFlash: { main: 0, boss: 0 },
+  };
+
+  function emit(name, payload) {
+    if (bus) bus.emit(name, payload);
+  }
+
+  function applyStatus(target, statusId, duration, { justApplied = false } = {}) {
+    const def = STATUSES[statusId];
+    if (!def) return false;
+    if (def.kind === "control" && !canApplyControl(target)) return false;
+
+    const oldSpd = getEffectiveSpd(target, STATUSES);
+    target.statuses[statusId] = {
+      remaining: duration ?? def.defaultDuration,
+      justApplied,
+    };
+    const newSpd = getEffectiveSpd(target, STATUSES);
+    if (newSpd !== oldSpd) adjustAvOnSpeedChange(target, oldSpd, newSpd);
+
+    emit(BATTLE_EVENTS.STATUS_APPLIED, { targetId: target.id, statusId, duration: target.statuses[statusId].remaining });
+    return true;
+  }
+
+  function tickStatuses(target) {
+    const oldSpd = getEffectiveSpd(target, STATUSES);
+    for (const [id, entry] of Object.entries(target.statuses)) {
+      if (id === "charged" || id === "broken") continue;
+      if (entry.justApplied) {
+        entry.justApplied = false;
+        continue;
+      }
+      entry.remaining -= 1;
+      if (entry.remaining <= 0) {
+        delete target.statuses[id];
+        if (id === "shield") target.shield = 0;
+        emit(BATTLE_EVENTS.STATUS_EXPIRED, { targetId: target.id, statusId: id });
+      }
+    }
+    const newSpd = getEffectiveSpd(target, STATUSES);
+    if (newSpd !== oldSpd) adjustAvOnSpeedChange(target, oldSpd, newSpd);
+  }
+
+  function computeDamage(attacker, target, skill) {
+    const atkBonus = attacker.statuses.atk_up ? STATUSES.atk_up.atkMultBonus : 0;
+    const effAtk = attacker.atk * (1 + atkBonus);
+    const defC = CONFIG.battle.defFormulaConstant;
+    const defMult = defC / (defC + target.def);
+    const brokenMult = target.isBroken ? CONFIG.breakSystem.brokenDmgMult : 1;
+    return Math.max(1, Math.round(effAtk * skill.powerMult * defMult * brokenMult));
+  }
+
+  function chargeSupports(baseAmount, excludeId = null) {
+    if (baseAmount <= 0) return;
+    for (const sp of s.supports) {
+      if (sp.id === excludeId || sp.charge >= sp.maxCharge) continue;
+      const gain = Math.round(baseAmount * sp.chargeMult);
+      sp.charge = Math.min(sp.maxCharge, sp.charge + gain);
+      emit(BATTLE_EVENTS.SP_CHARGED, { id: sp.id, charge: sp.charge, gain });
+    }
+  }
+
+  function dealDamage(attacker, target, skill, { isSupport = false } = {}) {
+    const raw = computeDamage(attacker, target, skill);
+    let absorbed = 0;
+    let hpDmg = raw;
+
+    if (target.shield > 0) {
+      absorbed = Math.min(target.shield, raw);
+      target.shield -= absorbed;
+      hpDmg = raw - absorbed;
+      if (target.shield === 0) delete target.statuses.shield;
+    }
+
+    target.hp = Math.max(0, target.hp - hpDmg);
+    s.hitFlash[target.side] = 0.25;
+
+    emit(BATTLE_EVENTS.ACTION_HIT, {
+      casterId: attacker.id,
+      targetId: target.id,
+      skillId: skill.id,
+      damage: raw,
+      hpDamage: hpDmg,
+      absorbed,
+    });
+
+    let breakRes = { applied: 0, brokenNow: false, canceledCharge: false };
+    if (target.side === "boss" && skill.breakValue > 0) {
+      breakRes = applyBreakDamage(target, skill.element, skill.breakValue, {
+        pushbackRatio: CONFIG.breakSystem.defaultPushbackRatio,
+        actionValueBase: CONFIG.battle.actionValueBase,
+        bus,
+        events: BATTLE_EVENTS,
+      });
+      if (breakRes.brokenNow) {
+        chargeSupports(CONFIG.supportCharge.onMainBreak, isSupport ? attacker.id : null);
+      }
+    }
+
+    if (target.hp === 0) {
+      emit(BATTLE_EVENTS.DEATH, { unitId: target.id, side: target.side });
+    }
+    return { raw, hpDmg, absorbed, breakRes };
+  }
+
+  function preserveRemainingQueue() {
+    while (queue.size() > 0) {
+      const item = queue.dequeue();
+      if (item.type === "sp") {
+        const sp = s.supports.find((x) => x.id === item.id);
+        emit(BATTLE_EVENTS.SP_PRESERVED, { id: item.id, charge: sp ? sp.charge : 0 });
+      }
+    }
+  }
+
+  function finishBattle(outcome) {
+    preserveRemainingQueue();
+    s.phase = outcome;
+    s.activeAction = null;
+    s.actionTimer = 0;
+    s.banner = outcome === PHASE.WIN ? "THANG!" : "THUA!";
+    s.lastResult = outcome;
+    emit(BATTLE_EVENTS.BATTLE_END, { outcome, turns: s.turnCount });
+  }
+
+  function executeSkill(caster, skill, { isSupport = false } = {}) {
+    const target = skill.target === "enemy" ? s.boss : skill.target === "main" ? s.main : caster;
+    let text = skill.id;
+
+    if (skill.healAmount) {
+      const before = target.hp;
+      target.hp = Math.min(target.maxHp, target.hp + skill.healAmount);
+      const healed = target.hp - before;
+      emit(BATTLE_EVENTS.HEAL, { targetId: target.id, amount: healed });
+      text = `HOI +${healed}`;
+    }
+    if (skill.shieldAmount) {
+      target.shield = Math.max(target.shield, skill.shieldAmount);
+      applyStatus(target, "shield", STATUSES.shield.defaultDuration, { justApplied: caster.side === target.side });
+      emit(BATTLE_EVENTS.SHIELD_APPLIED, { targetId: target.id, amount: target.shield });
+      text = `KHIEN ${target.shield}`;
+    }
+    if (skill.powerMult > 0) {
+      const res = dealDamage(caster, target, skill, { isSupport });
+      text = res.breakRes.brokenNow ? `VO GIAP! -${res.raw}` : `-${res.raw}`;
+      if (res.absorbed > 0) text = `-${res.hpDmg} (chan ${res.absorbed})`;
+    }
+    if (Array.isArray(skill.statuses)) {
+      for (const st of skill.statuses) {
+        const stTarget = skill.target === "enemy" ? s.boss : target;
+        applyStatus(stTarget, st.id, st.duration, { justApplied: caster.id === stTarget.id });
+      }
+      if (skill.telegraphDanger) {
+        caster.telegraph = BOSS_UNIT.pattern[(caster.patternIndex + 1) % BOSS_UNIT.pattern.length];
+        text = "BOSS NAP DON!";
+      }
+    }
+    return text;
+  }
+
+  function startMainAction(skillId) {
+    const skill = SKILLS[skillId];
+    if (s.phase !== PHASE.PLAYER_TURN || !skill) return { ok: false, reason: "busy" };
+    if (skill.spDelta < 0 && s.skillPoints < Math.abs(skill.spDelta)) return { ok: false, reason: "no_sp" };
+
+    s.skillPoints = Math.max(0, Math.min(CONFIG.battle.maxSkillPoints, s.skillPoints + (skill.spDelta || 0)));
+    s.main.energy = Math.min(s.main.maxEnergy, s.main.energy + (skill.energyGain || 0));
+
+    s.phase = PHASE.RESOLVING;
+    s.resumeMode = "advance";
+    s.activeAction = { kind: "main", id: skill.id, actor: s.main };
+    s.actionTimer = DURATION.main;
+    emit(BATTLE_EVENTS.ACTION_START, { casterId: s.main.id, skillId: skill.id });
+
+    const note = executeSkill(s.main, skill);
+    s.banner = `${skill.slot === "skill" ? "CHIEN KY" : "DANH"} ${note}`;
+    chargeSupports(CONFIG.supportCharge[skill.chargeKey] || 0);
+    tickStatuses(s.main);
+    resetActorAv(s.main, CONFIG.battle.actionValueBase, STATUSES);
+    return { ok: true };
+  }
+
+  function startInterrupt(item, resumeMode) {
+    s.resumeMode = resumeMode;
+    if (item.type === "ult") {
+      if (s.main.energy < s.main.maxEnergy) return false;
+      const skill = SKILLS[MAIN_UNIT.skills.ult];
+      s.main.energy = 0;
+      s.phase = PHASE.RESOLVING;
+      s.activeAction = { kind: "ult", id: skill.id, actor: s.main };
+      s.actionTimer = DURATION.ult;
+      emit(BATTLE_EVENTS.ULT_START, { casterId: s.main.id, skillId: skill.id });
+      s.banner = `NO! ${executeSkill(s.main, skill)}`;
+      return true;
+    }
+
+    const sp = s.supports.find((x) => x.id === item.id);
+    if (!sp || sp.charge < sp.maxCharge) return false;
+    const skill = SKILLS[sp.skillId];
+    sp.charge = 0;
+    s.phase = PHASE.RESOLVING;
+    s.activeAction = { kind: "sp", id: sp.id, actor: sp };
+    s.actionTimer = DURATION.sp;
+    emit(BATTLE_EVENTS.SP_CAST, { id: sp.id, skillId: skill.id });
+    const fakeCaster = { ...sp, atk: s.main.atk, side: "main", statuses: s.main.statuses };
+    s.banner = `${sp.id.toUpperCase()} ${executeSkill(fakeCaster, skill, { isSupport: true })}`;
+    return true;
+  }
+
+  function startBossTurn() {
+    const boss = s.boss;
+    const recovered = recoverBreakIfNeeded(boss, {
+      recoverControlImmuneTurns: CONFIG.breakSystem.recoverControlImmuneTurns,
+      bus,
+      events: BATTLE_EVENTS,
+    });
+
+    s.phase = PHASE.RESOLVING;
+    s.resumeMode = "advance";
+    s.activeAction = { kind: "boss", id: boss.id, actor: boss };
+    s.actionTimer = DURATION.boss;
+
+    const skillId = BOSS_UNIT.pattern[boss.patternIndex];
+    const skill = SKILLS[skillId];
+    emit(BATTLE_EVENTS.ACTION_START, { casterId: boss.id, skillId });
+
+    if (skill.consumesStatus && boss.statuses[skill.consumesStatus]) {
+      delete boss.statuses[skill.consumesStatus];
+      boss.telegraph = null;
+    }
+
+    const canMiss = skill.powerMult > 0 && boss.statuses.blind;
+    if (canMiss && rng() < STATUSES.blind.missChance) {
+      emit(BATTLE_EVENTS.ACTION_MISS, { casterId: boss.id, targetId: s.main.id, skillId });
+      s.banner = recovered ? "HOI GIAP + NE DON!" : "BOSS DANH HUT (MU)!";
+    } else {
+      const note = executeSkill(boss, skill);
+      s.banner = recovered ? `HOI GIAP | BOSS ${note}` : `BOSS ${note}`;
+    }
+
+    boss.patternIndex = (boss.patternIndex + 1) % BOSS_UNIT.pattern.length;
+    tickStatuses(boss);
+    chargeSupports(CONFIG.supportCharge.baseTurnGain);
+    resetActorAv(boss, CONFIG.battle.actionValueBase, STATUSES);
+  }
+
+  function proceedTurn() {
+    const next = advanceToNextActor([s.main, s.boss]);
+    if (next.side === "main") {
+      s.turnCount += 1;
+      s.phase = PHASE.PLAYER_TURN;
+      s.activeAction = null;
+      s.banner = `LUOT ${s.turnCount} - CHON CHIEU`;
+      emit(BATTLE_EVENTS.TURN_CHANGED, { actor: "main", turn: s.turnCount });
+    } else {
+      emit(BATTLE_EVENTS.TURN_CHANGED, { actor: "boss", turn: s.turnCount });
+      startBossTurn();
+    }
+  }
+
+  function afterResolved() {
+    if (s.main.hp <= 0) return finishBattle(PHASE.LOSE);
+    if (s.boss.hp <= 0) return finishBattle(PHASE.WIN);
+
+    while (queue.size() > 0) {
+      const nextItem = queue.dequeue();
+      if (startInterrupt(nextItem, s.resumeMode)) return;
+    }
+
+    if (s.resumeMode === "main_turn") {
+      s.phase = PHASE.PLAYER_TURN;
+      s.activeAction = null;
+      s.banner = `LUOT ${s.turnCount} - CHON CHIEU`;
+      return;
+    }
+    proceedTurn();
+  }
+
+  function queueSupport(supportId) {
+    if (s.phase === PHASE.WIN || s.phase === PHASE.LOSE) return { ok: false, reason: "ended" };
+    const sp = s.supports.find((x) => x.id === supportId);
+    if (!sp || sp.charge < sp.maxCharge) return { ok: false, reason: "not_ready" };
+    const res = queue.enqueue("sp", supportId);
+    if (!res.ok) return res;
+    emit(BATTLE_EVENTS.SP_QUEUED, { id: supportId, position: res.position });
+    if (s.phase === PHASE.PLAYER_TURN) startInterrupt(queue.dequeue(), "main_turn");
+    return res;
+  }
+
+  function queueUlt() {
+    if (s.phase === PHASE.WIN || s.phase === PHASE.LOSE) return { ok: false, reason: "ended" };
+    if (s.main.energy < s.main.maxEnergy) return { ok: false, reason: "not_ready" };
+    const res = queue.enqueue("ult", MAIN_UNIT.skills.ult);
+    if (!res.ok) return res;
+    emit(BATTLE_EVENTS.SP_QUEUED, { id: "ult", position: res.position });
+    if (s.phase === PHASE.PLAYER_TURN) startInterrupt(queue.dequeue(), "main_turn");
+    return res;
+  }
+
+  function reset() {
+    queue.clear();
+    const avBase = CONFIG.battle.actionValueBase;
+    s.phase = PHASE.PLAYER_TURN;
+    s.turnCount = 1;
+    s.skillPoints = CONFIG.battle.startSkillPoints;
+    s.activeAction = null;
+    s.actionTimer = 0;
+    s.resumeMode = "advance";
+    s.banner = "TRAN MOI - LUOT 1";
+    s.hitFlash = { main: 0, boss: 0 };
+
+    s.main = {
+      id: MAIN_UNIT.id, side: "main", name: MAIN_UNIT.name, color: MAIN_UNIT.color,
+      hp: MAIN_UNIT.maxHp, maxHp: MAIN_UNIT.maxHp, shield: 0,
+      atk: MAIN_UNIT.atk, def: MAIN_UNIT.def, baseSpd: MAIN_UNIT.spd,
+      energy: MAIN_UNIT.startEnergy, maxEnergy: MAIN_UNIT.maxEnergy,
+      statuses: {}, actionValue: calcBaseAv(MAIN_UNIT.spd, avBase),
+    };
+    s.boss = {
+      id: BOSS_UNIT.id, side: "boss", name: BOSS_UNIT.name, color: BOSS_UNIT.color,
+      hp: BOSS_UNIT.maxHp, maxHp: BOSS_UNIT.maxHp, shield: 0,
+      atk: BOSS_UNIT.atk, def: BOSS_UNIT.def, baseSpd: BOSS_UNIT.spd,
+      toughness: BOSS_UNIT.maxToughness, maxToughness: BOSS_UNIT.maxToughness,
+      weaknesses: [...BOSS_UNIT.weaknesses], isBroken: false,
+      patternIndex: 0, telegraph: null, statuses: {},
+      actionValue: calcBaseAv(BOSS_UNIT.spd, avBase),
+    };
+    s.supports = SUPPORT_UNITS.map((sp) => ({
+      ...sp, charge: sp.startCharge, statuses: {},
+    }));
+    advanceToNextActor([s.main, s.boss]);
+    emit(BATTLE_EVENTS.BATTLE_RESET, { turn: 1 });
+  }
+
+  function update(dt) {
+    s.hitFlash.main = Math.max(0, s.hitFlash.main - dt);
+    s.hitFlash.boss = Math.max(0, s.hitFlash.boss - dt);
+    if (s.phase !== PHASE.RESOLVING) return;
+    s.actionTimer -= dt;
+    if (s.actionTimer <= 0) afterResolved();
+  }
+
+  function getSnapshot() {
+    return {
+      phase: s.phase,
+      turnCount: s.turnCount,
+      skillPoints: s.skillPoints,
+      maxSkillPoints: CONFIG.battle.maxSkillPoints,
+      banner: s.banner,
+      lastResult: s.lastResult,
+      hitFlash: { ...s.hitFlash },
+      main: { ...s.main, statuses: Object.keys(s.main.statuses) },
+      boss: { ...s.boss, statuses: Object.keys(s.boss.statuses) },
+      supports: s.supports.map((sp) => ({
+        ...sp,
+        ready: sp.charge >= sp.maxCharge,
+        queuePos: queue.getPosition("sp", sp.id),
+      })),
+      ultQueuePos: queue.getPosition("ult", MAIN_UNIT.skills.ult),
+      queueCount: queue.size(),
+      order: peekOrder([s.main, s.boss], 5, CONFIG.battle.actionValueBase, STATUSES),
+    };
+  }
+
+  reset();
+
+  return Object.freeze({
+    reset,
+    update,
+    playerBasic: () => startMainAction(MAIN_UNIT.skills.basic),
+    playerSkill: () => startMainAction(MAIN_UNIT.skills.skill),
+    queueSupport,
+    queueUlt,
+    getSnapshot,
+  });
+}
