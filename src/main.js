@@ -199,7 +199,12 @@ function bootStage4() {
     onSkill: () => engine.playerSkill(),
     onUlt: () => engine.queueUlt(),
     onSupport: (id) => engine.queueSupport(id),
-    onReset: () => engine.reset(),
+    onReset: () => {
+  if (hud.armResetConfirm()) engine.reset();
+      hud.render(engine.getSnapshot(), { fps, logs });
+      
+},
+    
     onToggleLog: () => hud.toggleLog(),
     onCloseLog: () => hud.setLogOpen(false),
     onDevError: () => {
@@ -213,7 +218,6 @@ function bootStage4() {
 
   function render() {
     const snap = engine.getSnapshot();
-    observeSnapshotFx(snap);
     const shake = fxOverlay.getShakeOffset();
 
     ctx.save();
@@ -232,6 +236,7 @@ function bootStage4() {
       engine.update(dt);
       bgLayer.update(dt);
       const snap = engine.getSnapshot();
+      observeSnapshotFx(snap);
       if (!fxOverlay.isHitStopped()) {
         trailBuffer.update(dt);
         actorLayer.update(dt, snap);
