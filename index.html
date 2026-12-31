@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0b1018" />
+  <title>pixel-turn-core — Tầng 0</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game-canvas" width="480" height="270"></canvas>
+    <button id="dev-error-btn" type="button">TEST LỖI</button>
+  </main>
+
+  <div id="rotate-hint" aria-live="polite">
+    <strong>Xoay ngang điện thoại</strong>
+    <span>Khung chuẩn 16:9 (480×270)</span>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
