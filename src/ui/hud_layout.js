@@ -169,7 +169,11 @@ export function createHudLayout(root, { buildTag, supports }) {
     spChip.textContent = `SP ${sp}/${maxSp}`;
     fpsChip.textContent = `${num(fps, 60)}FPS`;
 
-    const queue = Array.isArray(snap.queue) ? snap.queue : Array.isArray(snap.turnOrder) ? snap.turnOrder : [];
+    const queue = Array.isArray(snap.queue)
+      ? snap.queue
+      : Array.isArray(snap.turnOrder)
+        ? snap.turnOrder
+        : [];
     queueStrip.innerHTML = "";
     for (const item of queue.slice(0, 6)) {
       const id = typeof item === "string" ? item : item?.id;
