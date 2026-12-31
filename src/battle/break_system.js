@@ -6,7 +6,13 @@ export function applyBreakDamage(
   boss,
   element,
   breakValue,
-  { pushbackRatio = 0.85, actionValueBase = 10000, bus = null, events = null } = {}
+  {
+    pushbackRatio = 0.85,
+    actionValueBase = 10000,
+    toughnessPerBar = 1,
+    bus = null,
+    events = null,
+  } = {}
 ) {
   if (!boss || boss.hp <= 0 || boss.isBroken || breakValue <= 0) {
     return { applied: 0, brokenNow: false, pushback: 0, canceledCharge: false };
@@ -15,8 +21,10 @@ export function applyBreakDamage(
     return { applied: 0, brokenNow: false, pushback: 0, canceledCharge: false };
   }
 
+  const scale = Number.isFinite(toughnessPerBar) && toughnessPerBar > 0 ? toughnessPerBar : 1;
+  const scaledBreak = breakValue * scale;
   const before = boss.toughness;
-  boss.toughness = Math.max(0, boss.toughness - breakValue);
+  boss.toughness = Math.max(0, boss.toughness - scaledBreak);
   const applied = before - boss.toughness;
 
   if (boss.toughness > 0) {
@@ -24,6 +32,7 @@ export function applyBreakDamage(
   }
 
   boss.isBroken = true;
+  if (!boss.statuses) boss.statuses = {};
   boss.statuses.broken = { remaining: 1, justApplied: true };
 
   let canceledCharge = false;
@@ -39,7 +48,7 @@ export function applyBreakDamage(
   boss.actionValue += pushback;
 
   if (bus && events) {
-    bus.emit(events.ARMOR_BREAK, { unitId: boss.id, pushback, canceledCharge });
+    bus.emit(events.ARMOR_BREAK, { unitId: boss.id, applied, pushback, canceledCharge });
   }
 
   return { applied, brokenNow: true, pushback, canceledCharge };
@@ -51,8 +60,14 @@ export function recoverBreakIfNeeded(
 ) {
   if (!boss || !boss.isBroken) return false;
 
+  const targetToughness =
+    Number.isFinite(boss.recoverToughness) && boss.recoverToughness > 0
+      ? Math.min(boss.maxToughness, boss.recoverToughness)
+      : boss.maxToughness;
+
   boss.isBroken = false;
-  boss.toughness = boss.maxToughness;
+  boss.toughness = targetToughness;
+  if (!boss.statuses) boss.statuses = {};
   delete boss.statuses.broken;
   boss.statuses.control_immune = {
     remaining: recoverControlImmuneTurns,
@@ -63,6 +78,7 @@ export function recoverBreakIfNeeded(
     bus.emit(events.BREAK_RECOVER, {
       unitId: boss.id,
       immuneTurns: recoverControlImmuneTurns,
+      toughness: boss.toughness,
     });
   }
 
@@ -70,5 +86,5 @@ export function recoverBreakIfNeeded(
 }
 
 export function canApplyControl(target) {
-  return Boolean(target && !target.statuses.control_immune);
+  return Boolean(target && !target.statuses?.control_immune);
 }
