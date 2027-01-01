@@ -1,5 +1,5 @@
 import { SKILLS } from "../data/skills.js";
-import { SUPPORT_UNITS } from "../data/units.js";
+import { ROSTER } from "../data/units.js";
 import { getSpriteEntry } from "./actor_layer.js";
 import { createUltCutscene } from "./ult_cutscene.js";
 
@@ -11,23 +11,27 @@ const BAYER_4X4 = [
 ];
 
 const SUB_TEXT_COLORS = {
+  rayquaza: "#86efac",
   shield: "#fca5a5",
+  groudon: "#fca5a5",
   heal: "#7dd3fc",
+  kyogre: "#7dd3fc",
   blind: "#d8b4fe",
+  giratina: "#d8b4fe",
 };
 
-const SUPPORT_META = new Map(
-  SUPPORT_UNITS.map((sp) => [
-    sp.id,
-    {
-      label: sp.name.toUpperCase(),
-      skillName: SKILLS[sp.skillId]?.name || sp.roleTag || "",
-      color: sp.color || "#38bdf8",
-      subColor: SUB_TEXT_COLORS[sp.id] || "#fde047",
-      sprite: sp.sprite || null,
-    },
-  ])
-);
+const SUPPORT_META = new Map();
+for (const u of ROSTER) {
+  const meta = {
+    label: u.name.toUpperCase(),
+    skillName: SKILLS[u.supportSkillId]?.name || u.supportRoleTag || "",
+    color: u.color || "#38bdf8",
+    subColor: SUB_TEXT_COLORS[u.supportId] || SUB_TEXT_COLORS[u.rosterId] || "#fde047",
+    sprite: u.sprite || null,
+  };
+  SUPPORT_META.set(u.supportId, meta);
+  SUPPORT_META.set(u.rosterId, meta);
+}
 
 const MAIN_CENTER = { x: 152, y: 146 };
 const BOSS_CENTER = { x: 322, y: 104 };
@@ -50,9 +54,10 @@ export function createFxOverlay(width = 480, height = 270) {
   let flashAlpha = 0;
   let flashColor = "#ffffff";
 
-  // Tải trước ảnh mặt trước của 3 Support để mini cut-in hiện ngay khi bấm
-  for (const meta of SUPPORT_META.values()) {
-    if (meta.sprite) getSpriteEntry(meta.sprite);
+  // Tải trước cả mặt trước lẫn mặt sau của Bộ Tứ để đổi Main/Support không bị chớp
+  for (const u of ROSTER) {
+    if (u.sprite) getSpriteEntry(u.sprite);
+    if (u.spriteBack) getSpriteEntry(u.spriteBack);
   }
 
   function triggerShake(magnitude = 4, duration = 0.16) {
@@ -89,15 +94,19 @@ export function createFxOverlay(width = 480, height = 270) {
   function triggerSupportCast(id) {
     spEffectId = id;
     spEffectTimer = spEffectDuration;
-    if (id === "shield") {
+    if (id === "shield" || id === "groudon") {
       flashColor = "#f59e0b";
       flashAlpha = 0.2;
-    } else if (id === "heal") {
+    } else if (id === "heal" || id === "kyogre") {
       flashColor = "#38bdf8";
       flashAlpha = 0.2;
-    } else if (id === "blind") {
+    } else if (id === "blind" || id === "giratina") {
       flashColor = "#a855f7";
       flashAlpha = 0.24;
+      triggerShake(4.5, 0.18);
+    } else if (id === "rayquaza") {
+      flashColor = "#22c55e";
+      flashAlpha = 0.22;
       triggerShake(4.5, 0.18);
     }
   }
@@ -173,7 +182,6 @@ export function createFxOverlay(width = 480, height = 270) {
     ctx.fillRect(x + barW - 3, y, 3, barH);
     ctx.fillRect(x + 4, y + barH - 1, barW - 7, 1);
 
-    // Nền nhấn nhẹ sau khung ảnh chân dung
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = cutInMeta.color;
     ctx.fillRect(x + 4, y, 38, barH - 1);
@@ -218,7 +226,7 @@ export function createFxOverlay(width = 480, height = 270) {
     const alpha = Math.max(0, 1 - p);
 
     ctx.save();
-    if (spEffectId === "shield") {
+    if (spEffectId === "shield" || spEffectId === "groudon") {
       const rx = 42 + p * 26;
       const ry = 32 + p * 18;
       ctx.strokeStyle = `rgba(251, 191, 36, ${alpha.toFixed(2)})`;
@@ -231,7 +239,7 @@ export function createFxOverlay(width = 480, height = 270) {
       ctx.beginPath();
       ctx.ellipse(MAIN_CENTER.x, MAIN_CENTER.y, rx - 7, ry - 5, 0, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (spEffectId === "heal") {
+    } else if (spEffectId === "heal" || spEffectId === "kyogre") {
       ctx.fillStyle = `rgba(56, 189, 248, ${(alpha * 0.92).toFixed(2)})`;
       for (let i = 0; i < 7; i += 1) {
         const px = MAIN_CENTER.x - 32 + i * 11;
@@ -245,7 +253,7 @@ export function createFxOverlay(width = 480, height = 270) {
         const py = Math.round(MAIN_CENTER.y + 18 - p * 38 - (i % 2) * 10);
         ctx.fillRect(px, py, 2, 4);
       }
-    } else if (spEffectId === "blind") {
+    } else if (spEffectId === "blind" || spEffectId === "giratina") {
       const x1 = BOSS_CENTER.x - 12;
       ctx.strokeStyle = `rgba(168, 85, 247, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 4;
@@ -258,6 +266,20 @@ export function createFxOverlay(width = 480, height = 270) {
 
       ctx.strokeStyle = `rgba(243, 232, 255, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (spEffectId === "rayquaza") {
+      const shift = (p - 0.5) * 44;
+      ctx.strokeStyle = `rgba(34, 197, 94, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(BOSS_CENTER.x - 42 + shift * 0.5, BOSS_CENTER.y - 34);
+      ctx.lineTo(BOSS_CENTER.x + 42 + shift * 0.5, BOSS_CENTER.y + 30);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(alpha * 0.92).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(BOSS_CENTER.x - 36 + shift * 0.6, BOSS_CENTER.y + 26);
+      ctx.lineTo(BOSS_CENTER.x + 38 + shift * 0.6, BOSS_CENTER.y - 28);
       ctx.stroke();
     }
     ctx.restore();
@@ -287,6 +309,7 @@ export function createFxOverlay(width = 480, height = 270) {
     cancelUltCutscene: ult.cancel,
     isUltPlaying: ult.isPlaying,
     setUltDamage: ult.setDamage,
+    setUltTheme: ult.setTheme,
     triggerSupportCutIn,
     triggerSupportCast,
     triggerBreakFlash,
