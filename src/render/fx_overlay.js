@@ -22,7 +22,7 @@ export function createFxOverlay(width = 480, height = 270) {
   let hitStopTime = 0;
 
   let ultTimer = 0;
-  const ultDuration = 0.84;
+  const ultDuration = 0.88;
 
   let cutInTimer = 0;
   const cutInDuration = 0.42;
@@ -52,7 +52,7 @@ export function createFxOverlay(width = 480, height = 270) {
     flashColor = "#4ade80";
     flashAlpha = 0.28;
     triggerHitStop(0.1);
-    triggerShake(7.5, 0.32);
+    triggerShake(8, 0.34);
   }
 
   function triggerSupportCutIn(id) {
@@ -185,15 +185,29 @@ export function createFxOverlay(width = 480, height = 270) {
     ctx.restore();
   }
 
+  function drawCrossStar(ctx, cx, cy, armLen, thickness, color, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(cx - armLen), Math.round(cy - thickness * 0.5), Math.round(armLen * 2), thickness);
+    ctx.fillRect(Math.round(cx - thickness * 0.5), Math.round(cy - armLen), thickness, Math.round(armLen * 2));
+    ctx.restore();
+  }
+
   function drawUltCutscene(ctx) {
     if (ultTimer <= 0) return;
     const t = 1 - ultTimer / ultDuration;
-    const bandTarget = t < 0.26 ? t / 0.26 : t > 0.8 ? (1 - t) / 0.2 : 1;
-    const bandH = Math.round(Math.max(0, bandTarget) * 34);
+    const bandTarget = t < 0.2 ? t / 0.2 : t > 0.84 ? (1 - t) / 0.16 : 1;
+    const bandH = Math.round(Math.max(0, bandTarget) * 32);
 
     ctx.save();
-    // Dải điện ảnh đen-lục + viền vàng đặc trưng của Rayquaza
-    ctx.fillStyle = "rgba(4, 14, 10, 0.92)";
+    // 1. Nền tối vũ trụ nhẹ để vệt sáng vàng-lục bật rõ như Video 3
+    const dimAlpha = t < 0.18 ? (t / 0.18) * 0.58 : t > 0.82 ? ((1 - t) / 0.18) * 0.58 : 0.58;
+    ctx.fillStyle = `rgba(2, 10, 14, ${dimAlpha.toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+
+    // Dải điện ảnh đen-lục + viền vàng Rayquaza
+    ctx.fillStyle = "rgba(4, 14, 10, 0.94)";
     ctx.fillRect(0, 0, width, bandH);
     ctx.fillRect(0, height - bandH, width, bandH);
     ctx.fillStyle = "#4ade80";
@@ -203,83 +217,86 @@ export function createFxOverlay(width = 480, height = 270) {
     ctx.fillRect(0, bandH - 2, width, 2);
     ctx.fillRect(0, height - bandH, width, 2);
 
-    // Dải gió tốc độ chạy chéo từ trời cao xuống
-    if (t >= 0.1 && t < 0.85) {
-      for (let i = 0; i < 7; i += 1) {
-        const sy = bandH + 10 + i * 28;
-        const sx = Math.round(((t * 720 + i * 88) % (width + 140)) - 140);
-        ctx.fillStyle = i % 3 === 0 ? "rgba(250, 204, 21, 0.36)" : i % 2 === 0 ? "rgba(74, 222, 128, 0.4)" : "rgba(214, 40, 57, 0.3)";
-        ctx.fillRect(sx, sy, 98, 2);
+    // Tia gió tốc độ
+    if (t >= 0.08 && t < 0.86) {
+      for (let i = 0; i < 8; i += 1) {
+        const sy = bandH + 10 + i * 24;
+        const sx = Math.round(((t * 820 + i * 76) % (width + 140)) - 140);
+        ctx.fillStyle =
+          i % 3 === 0
+            ? "rgba(250, 204, 21, 0.38)"
+            : i % 2 === 0
+              ? "rgba(74, 222, 128, 0.42)"
+              : "rgba(214, 40, 57, 0.28)";
+        ctx.fillRect(sx, sy, 104, 2);
       }
     }
 
-    if (t < 0.38) {
-      // Pha 1: Tụ hào quang lục–vàng quanh mõm Rayquaza + vòng xoáy Dragon Ascent
-      const p = t / 0.38;
-      const r1 = Math.round(14 + (1 - p) * 44);
-      const r2 = Math.round(8 + (1 - p) * 26);
-
-      ctx.strokeStyle = "rgba(29, 179, 99, 0.9)";
+    if (t < 0.26) {
+      // Nhịp 1 (0.00–0.22s): Tụ quang xanh ngọc + dải cắt ngang
+      const p = t / 0.26;
+      const r1 = Math.round(12 + (1 - p) * 44);
+      ctx.strokeStyle = "rgba(29, 179, 99, 0.95)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, r1, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.9)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, r2, p * 4, p * 4 + Math.PI * 1.4);
+      ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, Math.max(6, Math.round(r1 * 0.6)), p * 4, p * 4 + Math.PI * 1.4);
       ctx.stroke();
 
       ctx.fillStyle = "#fef08a";
       ctx.beginPath();
       ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, Math.max(4, Math.round(p * 11)), 0, Math.PI * 2);
       ctx.fill();
-    } else {
-      // Pha 2: Họa Long Điểm Tình lao chéo từ bầu trời xuống xuyên qua Boss
-      const strikeT = Math.min(1, (t - 0.38) / 0.46);
-      const startX = 64;
-      const startY = bandH + 4;
-      const headX = Math.round(startX + (BOSS_CENTER.x + 86 - startX) * Math.min(1, strikeT * 1.32));
-      const headY = Math.round(startY + (BOSS_CENTER.y + 42 - startY) * Math.min(1, strikeT * 1.32));
-      const beamAlpha = Math.max(0.18, 1 - strikeT * 0.72);
+    } else if (t < 0.58) {
+      // Nhịp 2 (0.22–0.50s): Vệt sáng vàng–lục–đỏ xé chéo góc màn hình
+      const strikeT = Math.min(1, (t - 0.26) / 0.32);
+      const startX = 48;
+      const startY = bandH + 2;
+      const headX = Math.round(startX + (BOSS_CENTER.x + 92 - startX) * strikeT);
+      const headY = Math.round(startY + (BOSS_CENTER.y + 44 - startY) * strikeT);
 
-      ctx.globalAlpha = beamAlpha;
       ctx.lineCap = "round";
-
       ctx.strokeStyle = "#d62839";
-      ctx.lineWidth = 28;
+      ctx.lineWidth = 26;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(headX, headY);
       ctx.stroke();
 
       ctx.strokeStyle = "#1db363";
-      ctx.lineWidth = 17;
+      ctx.lineWidth = 15;
       ctx.stroke();
 
       ctx.strokeStyle = "#fef08a";
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 6;
       ctx.stroke();
+    } else {
+      // Nhịp 3 & 4 (0.50–0.88s): Tia chớp chữ thập (+) chói sáng + vòng chấn động
+      const burstT = Math.min(1, (t - 0.58) / 0.3);
+      const fade = Math.max(0, 1 - burstT);
+      const arm = 24 + burstT * 110;
 
-      // Vòng chấn động khi quét qua Boss
-      if (strikeT > 0.35) {
-        const ringP = (strikeT - 0.35) / 0.65;
-        ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = Math.max(1, Math.round(4 * (1 - ringP)));
-        ctx.beginPath();
-        ctx.ellipse(BOSS_CENTER.x, BOSS_CENTER.y, 18 + ringP * 54, 12 + ringP * 32, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
+      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm, 14 * fade + 2, "#4ade80", fade * 0.7);
+      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm * 0.85, 6 * fade + 1, "#fef08a", fade);
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${fade.toFixed(2)})`;
+      ctx.lineWidth = Math.max(1, Math.round(4 * fade));
+      ctx.beginPath();
+      ctx.ellipse(BOSS_CENTER.x, BOSS_CENTER.y, 18 + burstT * 64, 12 + burstT * 38, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
-    const label = t < 0.38 ? "TRIỆU HỒI THIÊN KHÔNG..." : "HỌA LONG ĐIỂM TÌNH";
+    const label = t < 0.26 ? "TRIỆU HỒI THIÊN KHÔNG..." : "HỌA LONG ĐIỂM TÌNH";
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#04120d";
     ctx.fillText(label, width * 0.5 + 1, height - bandH - 9);
-    ctx.fillStyle = t < 0.38 ? "#5be393" : "#fef08a";
+    ctx.fillStyle = t < 0.26 ? "#5be393" : "#fef08a";
     ctx.fillText(label, width * 0.5, height - bandH - 10);
     ctx.restore();
   }
