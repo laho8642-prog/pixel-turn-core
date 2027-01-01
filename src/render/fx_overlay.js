@@ -125,7 +125,7 @@ export function createFxOverlay(width = 480, height = 270, { onUltImpact = null 
       shakeTime = Math.max(0, shakeTime - dt);
       if (shakeTime === 0) shakeMagnitude = 0;
     }
-    ult.update(dt);
+    ult.update(dt, snap);
     if (cutInTimer > 0) cutInTimer = Math.max(0, cutInTimer - dt);
     if (spEffectTimer > 0) spEffectTimer = Math.max(0, spEffectTimer - dt);
     if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
@@ -309,6 +309,7 @@ export function createFxOverlay(width = 480, height = 270, { onUltImpact = null 
     triggerUltCutscene: ult.start,
     cancelUltCutscene: ult.cancel,
     isUltPlaying: ult.isPlaying,
+    getActorMask: ult.getActorMask,
     setUltDamage: ult.setDamage,
     setUltTheme: ult.setTheme,
     triggerSupportCutIn,
