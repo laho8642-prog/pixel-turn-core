@@ -1,15 +1,14 @@
+const RAYQUAZA_IMG_SRC = "./assets/rayquaza_back.webp";
+const RAY_MAX_W = 96;
+const RAY_MAX_H = 84;
+const SLICE_H = 2; // Chiều cao mỗi lát (px logic) — giữ mượt 60 FPS và không hở khe
+
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
 function createGrid(w, h) {
   const data = new Array(w * h).fill(".");
-  const get = (x, y) => {
-    const ix = Math.round(x);
-    const iy = Math.round(y);
-    if (ix < 0 || iy < 0 || ix >= w || iy >= h) return ".";
-    return data[iy * w + ix];
-  };
   const put = (x, y, ch) => {
     const ix = Math.round(x);
     const iy = Math.round(y);
@@ -19,15 +18,6 @@ function createGrid(w, h) {
   const rect = (x, y, rw, rh, ch) => {
     for (let dy = 0; dy < rh; dy += 1) {
       for (let dx = 0; dx < rw; dx += 1) put(x + dx, y + dy, ch);
-    }
-  };
-  const stampAscii = (ox, oy, rows) => {
-    for (let y = 0; y < rows.length; y += 1) {
-      const row = rows[y];
-      for (let x = 0; x < row.length; x += 1) {
-        const ch = row[x];
-        if (ch !== ".") put(ox + x, oy + y, ch);
-      }
     }
   };
   const applyOutline = (ch = "o") => {
@@ -49,7 +39,7 @@ function createGrid(w, h) {
       if (other.data[i] !== ".") data[i] = other.data[i];
     }
   };
-  return { w, h, data, get, put, rect, stampAscii, applyOutline, mergeFrom };
+  return { w, h, data, put, rect, applyOutline, mergeFrom };
 }
 
 function renderGridToCanvas(grid, palette, scale = 2) {
@@ -84,240 +74,133 @@ function makeWhiteFlashCanvas(srcCanvas) {
   return c;
 }
 
-// ---------- Rayquaza (sprite 50×40 scale ×2, hướng phải) ----------
-const RAYQUAZA_PALETTE = {
-  o: "#04120d",
-  d: "#0b4a33",
-  g: "#0f7548",
-  G: "#1db363",
-  l: "#5be393",
-  y: "#eab308",
-  Y: "#fef08a",
-  r: "#d62839",
-  R: "#ff6b6b",
-  m: "#b91c1c",
-  s: "#7f1d1d",
-  k: "#1e293b",
-  K: "#0b1220",
-  w: "#f8fafc",
-};
+// Tự cắt sát viền trong suốt quanh sprite để căn tâm & bóng đổ chuẩn trên bệ đá
+function prepareSpriteCanvas(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) throw new Error("Kích thước ảnh không hợp lệ");
 
-// Đầu Rayquaza 25×16: 2 cặp sừng vươn sau viền đỏ, viền mắt đen + mắt vàng, mõm góc cạnh
-const RAYQUAZA_HEAD_IDLE = [
-  "rr.......................",
-  "rRy......................",
-  ".rGGyy......rr...........",
-  "..rGGGyy...rRy...........",
-  "...gGGGGy.rGGy...........",
-  "...gGGGGGgGGGGGg.........",
-  "..rrGGGGGllGGGGGGgg......",
-  ".rRGGGGGGKKKGGGGGllGGg...",
-  ".rgGGGGgKYYkGGGGGGGGGGGg.",
-  "..rGGGGggKKKGGGGgKgGGGGg.",
-  "...gGGGGgKKgKKKKKKKKKKKg.",
-  "...rGGGGgGGGgGgwGgwGGGG..",
-  "..rRyGGGgGGggGGGGGGGGg...",
-  ".rr..gGGyGgg..gggggg.....",
-  ".....dGGdG...............",
-  ".....gGGgG...............",
-];
+  const raw = document.createElement("canvas");
+  raw.width = w;
+  raw.height = h;
+  const rctx = raw.getContext("2d", { willReadFrequently: true });
+  rctx.imageSmoothingEnabled = false;
+  rctx.drawImage(img, 0, 0, w, h);
 
-const RAYQUAZA_HEAD_ROAR = [
-  "rr.......................",
-  "rRy......................",
-  ".rGGyy......rr...........",
-  "..rGGGyy...rRy...........",
-  "...gGGGGy.rGGy...........",
-  "...gGGGGGgGGGGGg.........",
-  "..rrGGGGGllGGGGGGgg......",
-  ".rRGGGGGGKKKGGGGGllGGg...",
-  ".rgGGGGgKYYkGGGGGGGGGGGg.",
-  "..rGGGGggKKKGGGGgKgGGGGg.",
-  "...gGGGGgKKgGGwGGwGGGGGg.",
-  "...rGGGGgGmmssrrYYrrRm...",
-  "..rRyGGGgGmmssrrYYrrRms..",
-  ".rr..gGGyGggGgwGGwGGGGg..",
-  ".....dGGdGggGGGGGGGGg....",
-  ".....gGGgG...gggggg......",
-];
+  const { data } = rctx.getImageData(0, 0, w, h);
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
 
-function lerpPt(a, b, t) {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-}
-
-function sampleChain(pts, steps) {
-  const out = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const u = (i / steps) * (pts.length - 1);
-    const idx = Math.min(pts.length - 2, Math.floor(u));
-    const t = u - idx;
-    out.push({ ...lerpPt(pts[idx], pts[idx + 1], t), t: i / steps });
-  }
-  return out;
-}
-
-function paintBodyTube(grid, samples, radiusFn, { darkSide = false } = {}) {
-  for (const p of samples) {
-    const r = radiusFn(p.t);
-    const r2 = r * r;
-    const lim = Math.ceil(r);
-    for (let dy = -lim; dy <= lim; dy += 1) {
-      for (let dx = -lim; dx <= lim; dx += 1) {
-        if (dx * dx + dy * dy > r2) continue;
-        const ny = dy / Math.max(0.5, r);
-        let ch = darkSide ? "g" : "G";
-        if (ny < -0.5) ch = darkSide ? "G" : "l";
-        else if (ny > 0.72) ch = Math.abs(dx) < 1 ? "k" : "d";
-        else if (ny > 0.3) ch = darkSide ? "d" : "g";
-        grid.put(p.x + dx, p.y + dy, ch);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (data[(y * w + x) * 4 + 3] > 16) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
       }
     }
   }
+
+  const sx = maxX >= minX ? minX : 0;
+  const sy = maxY >= minY ? minY : 0;
+  const sw = maxX >= minX ? maxX - minX + 1 : w;
+  const sh = maxY >= minY ? maxY - minY + 1 : h;
+
+  const colorCanvas = document.createElement("canvas");
+  colorCanvas.width = sw;
+  colorCanvas.height = sh;
+  const cctx = colorCanvas.getContext("2d");
+  cctx.imageSmoothingEnabled = false;
+  cctx.drawImage(raw, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  return {
+    colorCanvas,
+    whiteCanvas: makeWhiteFlashCanvas(colorCanvas),
+  };
 }
 
-// Vòng hoa văn vàng rỗng đặc trưng của Rayquaza (chỉ vẽ lên vùng thân đã tô)
-function stampYellowRing(grid, cx, cy, rx, ry) {
-  const limX = Math.ceil(rx + 1);
-  const limY = Math.ceil(ry + 1);
-  for (let dy = -limY; dy <= limY; dy += 1) {
-    for (let dx = -limX; dx <= limX; dx += 1) {
-      const dist = Math.hypot(dx / rx, dy / ry);
-      if (dist >= 0.65 && dist <= 1.12) {
-        const px = Math.round(cx + dx);
-        const py = Math.round(cy + dy);
-        if (grid.get(px, py) !== ".") {
-          grid.put(px, py, dy < 0 ? "Y" : "y");
-        }
-      }
+// Hình tạm nhẹ lúc đang tải ảnh (hoặc khi chưa up file)
+function bakePlaceholderSprite() {
+  const g = createGrid(20, 20);
+  g.rect(7, 2, 6, 3, "G");
+  g.rect(5, 5, 10, 10, "G");
+  g.rect(7, 7, 6, 6, "y");
+  g.rect(8, 8, 4, 4, "d");
+  g.rect(7, 15, 6, 3, "r");
+  g.applyOutline("o");
+  const color = renderGridToCanvas(g, {
+    o: "#04120d",
+    d: "#0b4a33",
+    G: "#1db363",
+    y: "#eab308",
+    r: "#d62839",
+  }, 2);
+  return { color, white: makeWhiteFlashCanvas(color) };
+}
+
+// ---------- Cắt lát sóng sin cho sprite Rayquaza ----------
+function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
+  const srcW = sprite.naturalWidth || sprite.width;
+  const srcH = sprite.naturalHeight || sprite.height;
+  if (!srcW || !srcH || drawW <= 0 || drawH <= 0) return;
+
+  const isLunging = actor.lungeTimer > 0;
+  const lungePhase = isLunging ? 1 - actor.lungeTimer / actor.lungeDuration : 0;
+  const lungeArc = isLunging ? Math.sin(lungePhase * Math.PI) : 0;
+
+  const isRecoiling = actor.recoilTimer > 0;
+  const recoilRatio = isRecoiling ? actor.recoilTimer / actor.recoilDuration : 0;
+
+  for (let dy = 0; dy < drawH; dy += SLICE_H) {
+    const h = Math.min(SLICE_H, drawH - dy);
+    const v = (dy + h * 0.5) / drawH; // 0 = chóp sừng, ~0.3 = đầu, 1 = vòng thân & đuôi
+
+    // Khóa gần như đứng yên ở vùng mặt (0.20..0.40) để mắt/hàm sắc nét
+    let mask;
+    if (v < 0.2) {
+      mask = ((0.2 - v) / 0.2) * 0.55;
+    } else if (v <= 0.4) {
+      mask = 0.08;
+    } else {
+      const bodyT = (v - 0.4) / 0.6;
+      mask = 0.14 + Math.pow(bodyT, 1.25) * 1.15;
     }
-  }
-}
 
-function stampYellowDash(grid, x1, y1, x2, y2) {
-  const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 1.4));
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps;
-    const px = Math.round(x1 + (x2 - x1) * t);
-    const py = Math.round(y1 + (y2 - y1) * t);
-    if (grid.get(px, py) !== ".") grid.put(px, py, "y");
-  }
-}
+    // Sóng lượn êm từ cổ xuống thân cuộn & đuôi
+    const idleAmp = isLunging ? 3.2 : 2.3;
+    let waveX = Math.sin(v * 7.4 - elapsed * 3.6) * idleAmp * mask;
 
-// Vây bánh lái bản vuông/trapezoid viền đỏ đặc trưng
-function paintRayquazaFin(grid, bx, by, dirX, dirY, len, widthBase, { isBack = false } = {}) {
-  const mag = Math.hypot(dirX, dirY) || 1;
-  const ux = dirX / mag;
-  const uy = dirY / mag;
-  for (let i = 0; i <= len; i += 1) {
-    const t = i / len;
-    const fx = bx + ux * i;
-    const fy = by + uy * i;
-    const w = t < 0.78 ? widthBase * (0.9 + 0.14 * Math.sin(t * Math.PI)) : widthBase * (1 - (t - 0.78) * 2.1);
-    const lim = Math.ceil(Math.max(0.6, w));
-    for (let s = -lim; s <= lim; s += 1) {
-      if (Math.abs(s) > w + 0.25) continue;
-      const px = fx - uy * s;
-      const py = fy + ux * s;
-      const isEdge = Math.abs(s) >= w - 0.78 || i >= len - 1;
-      let ch;
-      if (isEdge && t > 0.1) ch = isBack ? "r" : s < 0 ? "R" : "r";
-      else ch = isBack ? "g" : t > 0.25 && Math.abs(s) < 0.5 ? "l" : "G";
-      grid.put(px, py, ch);
+    // Khi lao đánh: kéo trễ phần thân dưới về sau để tạo quán tính
+    if (isLunging) {
+      const dragT = Math.max(0, v - 0.32);
+      waveX -= dragT * 9.5 * lungeArc;
     }
+
+    // Khi bị đập: sóng giật cao tần dội nhanh từ đầu xuống đuôi
+    if (isRecoiling) {
+      const whip = Math.sin(v * 18 - elapsed * 38) * 4.8 * recoilRatio;
+      waveX += whip * (0.25 + v * 0.9);
+    }
+
+    const sTop = Math.min(srcH - 1, Math.max(0, Math.floor((dy / drawH) * srcH)));
+    const sBot = Math.floor(((dy + h) / drawH) * srcH);
+    const sh = Math.max(1, Math.min(srcH - sTop, sBot - sTop));
+
+    ctx.drawImage(
+      sprite,
+      0,
+      sTop,
+      srcW,
+      sh,
+      Math.round(x + waveX),
+      Math.round(y + dy),
+      drawW,
+      h
+    );
   }
-}
-
-function bakeRayquazaFrame(phaseOffset = 0, isRoar = false) {
-  const W = 50;
-  const H = 40;
-  const master = createGrid(W, H);
-
-  const w1 = Math.sin(phaseOffset) * 0.9;
-  const w2 = Math.sin(phaseOffset + 1.45) * 1.0;
-  const w3 = Math.sin(phaseOffset + 2.9) * 0.85;
-
-  // Lớp 1: vòng đuôi dưới + chóp vây đuôi 3 nhánh + vây bánh lái sau
-  const tailLayer = createGrid(W, H);
-  const tailPts = [
-    { x: 8, y: 29 + w1 },
-    { x: 14, y: 33 + w2 },
-    { x: 24, y: 33 + w2 * 0.7 },
-    { x: 33, y: 28 + w3 },
-    { x: 32, y: 22 + w3 * 0.5 },
-    { x: 27, y: 21 + w3 * 0.4 },
-  ];
-  // Vây chóp đuôi 3 nhánh
-  paintRayquazaFin(tailLayer, 8, 29 + w1, -0.78, -0.62, 6, 1.4);
-  paintRayquazaFin(tailLayer, 8, 29 + w1, -1, 0, 5, 1.0);
-  paintRayquazaFin(tailLayer, 8, 29 + w1, -0.76, 0.65, 6, 1.35);
-  // Cặp vây bánh lái vòng đuôi
-  paintRayquazaFin(tailLayer, 19, 33 + w2 * 0.7, -0.4, 0.92, 4, 1.45, { isBack: true });
-  paintRayquazaFin(tailLayer, 33, 28 + w3, 0.88, -0.35, 6, 1.55);
-
-  const tailSamples = sampleChain(tailPts, 34);
-  paintBodyTube(tailLayer, tailSamples, (t) => 1.3 + Math.sin(t * Math.PI * 0.85) * 2.1, { darkSide: true });
-  stampYellowDash(tailLayer, 16, 33 + w2 * 0.85, 22, 33 + w2 * 0.72);
-  stampYellowDash(tailLayer, 26, 32 + w2 * 0.5, 31, 28 + w3);
-  stampYellowRing(tailLayer, 14, 33 + w2, 1.9, 1.4);
-  stampYellowRing(tailLayer, 24, 33 + w2 * 0.7, 2.3, 1.65);
-  stampYellowRing(tailLayer, 32, 27 + w3, 2.1, 1.65);
-  tailLayer.applyOutline("o");
-  master.mergeFrom(tailLayer);
-
-  // Lớp 2: vây vai xa phía sau cổ
-  const farFinLayer = createGrid(W, H);
-  paintRayquazaFin(farFinLayer, 21, 12 + w1 * 0.4, -0.72, -0.68, 9, 1.75, { isBack: true });
-  farFinLayer.applyOutline("o");
-  master.mergeFrom(farFinLayer);
-
-  // Lớp 3: cặp vây vai rộng viền đỏ nổi bật phía lưng trái
-  const finLayer = createGrid(W, H);
-  paintRayquazaFin(finLayer, 15, 16 + w2 * 0.4, -0.8, -0.6, 12, 2.45);
-  paintRayquazaFin(finLayer, 15, 20 + w2 * 0.4, -0.96, 0.1, 10, 1.95);
-  finLayer.applyOutline("o");
-  master.mergeFrom(finLayer);
-
-  // Lớp 4: thân chính uốn chữ S + hoa văn vòng vàng + tay 3 vuốt
-  const bodyLayer = createGrid(W, H);
-  const torsoPts = [
-    { x: 27, y: 21 + w3 * 0.4 },
-    { x: 20, y: 21 + w2 * 0.6 },
-    { x: 14, y: 17 + w2 * 0.5 },
-    { x: 16, y: 12 + w1 * 0.4 },
-    { x: 22, y: 11 + w1 * 0.3 },
-    { x: 29, y: 13 + w1 * 0.25 },
-    { x: 30, y: 16 + w1 * 0.2 },
-  ];
-  const torsoSamples = sampleChain(torsoPts, 38);
-  paintBodyTube(bodyLayer, torsoSamples, (t) => 3.7 - t * 0.9);
-  stampYellowDash(bodyLayer, 19, 19 + w2 * 0.5, 16, 16 + w2 * 0.4);
-  stampYellowDash(bodyLayer, 18, 13 + w1 * 0.35, 22, 11 + w1 * 0.3);
-  stampYellowRing(bodyLayer, 21, 21 + w2 * 0.5, 2.0, 1.5);
-  stampYellowRing(bodyLayer, 16, 16 + w2 * 0.4, 2.4, 1.8);
-  stampYellowRing(bodyLayer, 23, 11 + w1 * 0.3, 2.05, 1.55);
-
-  // Cánh tay ngắn 3 vuốt trắng sắc đặc trưng
-  const armY = Math.round(16 + w1 * 0.3);
-  bodyLayer.rect(25, armY, 4, 2, "G");
-  bodyLayer.rect(27, armY + 1, 3, 2, "g");
-  bodyLayer.put(30, armY + 1, "w");
-  bodyLayer.put(31, armY + 1, "w");
-  bodyLayer.put(31, armY + 2, "w");
-  bodyLayer.put(30, armY + 3, "w");
-  bodyLayer.put(29, armY + 3, "w");
-
-  bodyLayer.applyOutline("o");
-  master.mergeFrom(bodyLayer);
-
-  // Lớp 5: đầu Rayquaza (idle / há hàm gầm khi tung đòn & Nộ)
-  const headLayer = createGrid(W, H);
-  const headX = isRoar ? 24 : 23;
-  const headY = Math.max(1, Math.round(1 + w1 * 0.25));
-  headLayer.stampAscii(headX, headY, isRoar ? RAYQUAZA_HEAD_ROAR : RAYQUAZA_HEAD_IDLE);
-  headLayer.applyOutline("o");
-  master.mergeFrom(headLayer);
-
-  return renderGridToCanvas(master, RAYQUAZA_PALETTE, 2);
 }
 
 // ---------- Boss Hộ Pháp Thiết (hướng trái, 3 trạng thái) ----------
@@ -432,7 +315,7 @@ function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
     isBoss,
     x: homeX,
     y: homeY,
-    z: isBoss ? 0 : 6,
+    z: isBoss ? 0 : 4,
     scaleX: 1,
     scaleY: 1,
     lungeTimer: 0,
@@ -440,7 +323,6 @@ function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
     lungeTargetX: homeX,
     lungeTargetY: homeY,
     lungeColor: "#22c55e",
-    roarHold: 0,
     recoilTimer: 0,
     recoilDuration: 0.28,
     recoilOffset: 0,
@@ -449,24 +331,18 @@ function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
 }
 
 export function createActorLayer(trailBuffer = null) {
-  const rayquazaIdle = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].map((p) => bakeRayquazaFrame(p, false));
-  const rayquazaIdleWhite = rayquazaIdle.map(makeWhiteFlashCanvas);
-  const rayquazaRoar = bakeRayquazaFrame(0.55, true);
-  const rayquazaRoarWhite = makeWhiteFlashCanvas(rayquazaRoar);
+  const placeholder = bakePlaceholderSprite();
 
-  const golemNormal = bakeGolemFrame("normal");
-  const golemCharge = bakeGolemFrame("charge");
-  const golemBroken = bakeGolemFrame("broken");
-  const golemNormalWhite = makeWhiteFlashCanvas(golemNormal);
-  const golemChargeWhite = makeWhiteFlashCanvas(golemCharge);
-  const golemBrokenWhite = makeWhiteFlashCanvas(golemBroken);
+  let raySprite = null;
+  let rayWhite = null;
+  let rayLoadState = "loading";
 
   const main = createActorState({
     id: "main",
-    homeX: 152,
+    homeX: 154,
     homeY: 190,
-    baseW: 100,
-    baseH: 80,
+    baseW: 88,
+    baseH: 78,
     isBoss: false,
   });
 
@@ -478,6 +354,42 @@ export function createActorLayer(trailBuffer = null) {
     baseH: 72,
     isBoss: true,
   });
+
+  function applyFittedSize(spriteW, spriteH) {
+    const fit = Math.min(RAY_MAX_W / spriteW, RAY_MAX_H / spriteH);
+    main.baseW = Math.max(24, Math.round(spriteW * fit));
+    main.baseH = Math.max(24, Math.round(spriteH * fit));
+  }
+
+  const rayImg = new Image();
+  rayImg.decoding = "async";
+  rayImg.onload = () => {
+    try {
+      const processed = prepareSpriteCanvas(rayImg);
+      raySprite = processed.colorCanvas;
+      rayWhite = processed.whiteCanvas;
+      applyFittedSize(raySprite.width, raySprite.height);
+      rayLoadState = "ready";
+    } catch (err) {
+      console.warn("[actor_layer] Không cắt viền tự động được, dùng ảnh gốc:", err);
+      raySprite = rayImg;
+      rayWhite = null;
+      applyFittedSize(rayImg.naturalWidth || 96, rayImg.naturalHeight || 84);
+      rayLoadState = "ready";
+    }
+  };
+  rayImg.onerror = () => {
+    rayLoadState = "error";
+    console.warn(`[actor_layer] Không tải được ảnh sprite: ${RAYQUAZA_IMG_SRC}`);
+  };
+  rayImg.src = RAYQUAZA_IMG_SRC;
+
+  const golemNormal = bakeGolemFrame("normal");
+  const golemCharge = bakeGolemFrame("charge");
+  const golemBroken = bakeGolemFrame("broken");
+  const golemNormalWhite = makeWhiteFlashCanvas(golemNormal);
+  const golemChargeWhite = makeWhiteFlashCanvas(golemCharge);
+  const golemBrokenWhite = makeWhiteFlashCanvas(golemBroken);
 
   let elapsed = 0;
 
@@ -492,14 +404,11 @@ export function createActorLayer(trailBuffer = null) {
     actor.lungeColor = color;
     actor.scaleX = 1.16;
     actor.scaleY = 0.88;
-    if (!actor.isBoss) {
-      actor.roarHold = color === "#facc15" ? 0.8 : 0.46;
-    }
 
     if (trailBuffer) {
       trailBuffer.addStroke({
-        x1: actor.isBoss ? actor.homeX : actor.homeX + 30,
-        y1: actor.homeY - actor.baseH * (actor.isBoss ? 0.48 : 0.62),
+        x1: actor.isBoss ? actor.homeX : actor.homeX + actor.baseW * 0.26,
+        y1: actor.homeY - actor.baseH * (actor.isBoss ? 0.48 : 0.64),
         x2: actor.lungeTargetX + (actor.isBoss ? 0 : 18),
         y2: actor.lungeTargetY - target.baseH * 0.46,
         color,
@@ -514,8 +423,8 @@ export function createActorLayer(trailBuffer = null) {
     actor.recoilDuration = isHeavy ? 0.34 : 0.26;
     actor.recoilTimer = actor.recoilDuration;
     actor.recoilOffset = side === "boss" ? 16 : -14;
-    actor.scaleX = 0.84;
-    actor.scaleY = 1.16;
+    actor.scaleX = 0.86;
+    actor.scaleY = 1.14;
     actor.z = Math.max(actor.z, isHeavy ? 10 : 7);
 
     if (trailBuffer) {
@@ -534,11 +443,10 @@ export function createActorLayer(trailBuffer = null) {
     for (const a of [main, boss]) {
       a.x = a.homeX;
       a.y = a.homeY;
-      a.z = a.isBoss ? 0 : 6;
+      a.z = a.isBoss ? 0 : 4;
       a.scaleX = 1;
       a.scaleY = 1;
       a.lungeTimer = 0;
-      a.roarHold = 0;
       a.recoilTimer = 0;
       a.recoilOffset = 0;
     }
@@ -546,12 +454,11 @@ export function createActorLayer(trailBuffer = null) {
   }
 
   function updateActor(actor, dt, snap) {
-    actor.phase += dt * (actor.isBoss ? 2.2 : 3.1);
-    if (actor.roarHold > 0) actor.roarHold = Math.max(0, actor.roarHold - dt);
+    actor.phase += dt * (actor.isBoss ? 2.2 : 3.0);
 
     const idleHover = actor.isBoss
       ? Math.max(0, Math.sin(actor.phase)) * 1.4
-      : 5 + Math.sin(actor.phase) * 2.5;
+      : 4 + Math.sin(actor.phase) * 2.4;
 
     let offsetX = 0;
     let offsetY = 0;
@@ -589,7 +496,7 @@ export function createActorLayer(trailBuffer = null) {
     actor.y += (actor.homeY + offsetY - actor.y) * Math.min(1, dt * 18);
     actor.z = actor.isBoss && snap?.boss?.isBroken ? 0 : jumpZ;
 
-    const breathSquash = Math.sin(actor.phase) * 0.025;
+    const breathSquash = Math.sin(actor.phase) * (actor.isBoss ? 0.025 : 0.018);
     const targetScaleX = 1 - breathSquash;
     const targetScaleY = 1 + breathSquash;
     actor.scaleX += (targetScaleX - actor.scaleX) * Math.min(1, dt * 11);
@@ -660,6 +567,39 @@ export function createActorLayer(trailBuffer = null) {
     }
   }
 
+  function drawMainActor(ctx, drawX, drawY, drawW, drawH, unitSnap, flashTimer) {
+    if (rayLoadState !== "ready" || !raySprite) {
+      const fallback = flashTimer > 0 ? placeholder.white : placeholder.color;
+      ctx.drawImage(fallback, Math.round(drawX + drawW * 0.25), Math.round(drawY + drawH * 0.22), 40, 40);
+      drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
+      return;
+    }
+
+    const useSprite = flashTimer > 0 && rayWhite ? rayWhite : raySprite;
+
+    // Đứng chờ: góc 0° giữ nét pixel sắc; Lao đánh nghiêng tới (+), trúng đòn ngả sau (-)
+    let tilt = 0;
+    if (main.lungeTimer > 0) {
+      tilt += 0.11 * Math.sin((1 - main.lungeTimer / main.lungeDuration) * Math.PI);
+    }
+    if (main.recoilTimer > 0) {
+      tilt -= 0.12 * Math.sin((1 - main.recoilTimer / main.recoilDuration) * Math.PI);
+    }
+
+    if (Math.abs(tilt) > 0.005) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(Math.round(drawX + drawW * 0.5), Math.round(drawY + drawH * 0.5));
+      ctx.rotate(tilt);
+      drawSlicedSprite(ctx, useSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH, main, elapsed);
+      ctx.restore();
+    } else {
+      drawSlicedSprite(ctx, useSprite, drawX, drawY, drawW, drawH, main, elapsed);
+    }
+
+    drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
+  }
+
   function drawActor(ctx, actor, unitSnap, flashTimer) {
     const u = unitSnap || {};
     const drawW = Math.round(actor.baseW * actor.scaleX);
@@ -667,32 +607,27 @@ export function createActorLayer(trailBuffer = null) {
     const drawX = Math.round(actor.x - drawW / 2);
     const drawY = Math.round(actor.y - drawH - actor.z);
 
-    let sprite = null;
     if (actor.isBoss) {
+      let sprite;
       if (u.isBroken) sprite = flashTimer > 0 ? golemBrokenWhite : golemBroken;
       else if (u.telegraph) sprite = flashTimer > 0 ? golemChargeWhite : golemCharge;
       else sprite = flashTimer > 0 ? golemNormalWhite : golemNormal;
-    } else {
-      const isRoar = actor.lungeTimer > 0 || actor.roarHold > 0;
-      if (isRoar) {
-        sprite = flashTimer > 0 ? rayquazaRoarWhite : rayquazaRoar;
-      } else {
-        const frameIdx = Math.floor(elapsed * 5) % rayquazaIdle.length;
-        sprite = flashTimer > 0 ? rayquazaIdleWhite[frameIdx] : rayquazaIdle[frameIdx];
-      }
+      ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
+      drawBossAuras(ctx, drawX, drawY, drawW, drawH, u);
+      return;
     }
 
-    ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
-
-    if (actor.isBoss) drawBossAuras(ctx, drawX, drawY, drawW, drawH, u);
-    else drawMainAuras(ctx, drawX, drawY, drawW, drawH, u);
+    drawMainActor(ctx, drawX, drawY, drawW, drawH, u, flashTimer);
   }
 
   function render(ctx, snap) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
     drawShadow(ctx, boss);
     drawShadow(ctx, main);
     drawActor(ctx, boss, snap?.boss, snap?.hitFlash?.boss || 0);
     drawActor(ctx, main, snap?.main, snap?.hitFlash?.main || 0);
+    ctx.restore();
   }
 
   return Object.freeze({ playAttack, playHit, resetActors, update, render });
