@@ -7,7 +7,7 @@ export const ELEMENT_LABELS = Object.freeze({
 });
 
 export const SKILLS = Object.freeze({
-  // === RAYQUAZA (Main) ===
+  // === RAYQUAZA (Main - Thuần sát thương) ===
   main_basic: Object.freeze({
     id: "main_basic",
     name: "Long Trảo",
@@ -28,7 +28,7 @@ export const SKILLS = Object.freeze({
     slot: "skill",
     element: "ember",
     target: "enemy",
-    powerMult: 1.85,
+    powerMult: 1.95,
     breakValue: 2,
     spDelta: -1,
     energyGain: 38,
@@ -41,13 +41,13 @@ export const SKILLS = Object.freeze({
     slot: "ult",
     element: "ember",
     target: "enemy",
-    powerMult: 3.3,
+    powerMult: 3.55,
     breakValue: 2,
     energyCost: 100,
     cutsceneType: "full",
   }),
 
-  // === GROUDON (Main) ===
+  // === GROUDON (Main - Khiên + Phá giáp nặng) ===
   groudon_basic: Object.freeze({
     id: "groudon_basic",
     name: "Dung Nham Chùy",
@@ -55,7 +55,7 @@ export const SKILLS = Object.freeze({
     slot: "basic",
     element: "guard",
     target: "enemy",
-    powerMult: 1.05,
+    powerMult: 0.95,
     breakValue: 1,
     spDelta: 1,
     energyGain: 24,
@@ -68,10 +68,10 @@ export const SKILLS = Object.freeze({
     slot: "skill",
     element: "guard",
     target: "enemy",
-    powerMult: 1.35,
+    powerMult: 1.25,
     breakValue: 2,
     spDelta: -1,
-    energyGain: 36,
+    energyGain: 38,
     shieldAmount: 135,
     selfStatuses: Object.freeze([Object.freeze({ id: "atk_up", duration: 2 })]),
     chargeKey: "onMainSkill",
@@ -83,14 +83,14 @@ export const SKILLS = Object.freeze({
     slot: "ult",
     element: "guard",
     target: "enemy",
-    powerMult: 3.15,
+    powerMult: 2.85,
     breakValue: 3,
-    shieldAmount: 140,
+    shieldAmount: 150,
     energyCost: 100,
     cutsceneType: "full",
   }),
 
-  // === KYOGRE (Main) ===
+  // === KYOGRE (Main - Hồi + Tốc) ===
   kyogre_basic: Object.freeze({
     id: "kyogre_basic",
     name: "Thủy Tiễn",
@@ -98,7 +98,7 @@ export const SKILLS = Object.freeze({
     slot: "basic",
     element: "frost",
     target: "enemy",
-    powerMult: 0.95,
+    powerMult: 0.9,
     breakValue: 1,
     spDelta: 1,
     energyGain: 25,
@@ -111,11 +111,11 @@ export const SKILLS = Object.freeze({
     slot: "skill",
     element: "frost",
     target: "enemy",
-    powerMult: 1.4,
+    powerMult: 1.3,
     breakValue: 2,
     spDelta: -1,
     energyGain: 38,
-    healAmount: 105,
+    healAmount: 110,
     selfStatuses: Object.freeze([Object.freeze({ id: "spd_up", duration: 2 })]),
     chargeKey: "onMainSkill",
   }),
@@ -126,14 +126,14 @@ export const SKILLS = Object.freeze({
     slot: "ult",
     element: "frost",
     target: "enemy",
-    powerMult: 3.0,
+    powerMult: 2.75,
     breakValue: 2,
-    healAmount: 160,
+    healAmount: 165,
     energyCost: 100,
     cutsceneType: "full",
   }),
 
-  // === GIRATINA (Main) ===
+  // === GIRATINA (Main - Khống chế Mù) ===
   giratina_basic: Object.freeze({
     id: "giratina_basic",
     name: "Quỷ Trảo",
@@ -141,7 +141,7 @@ export const SKILLS = Object.freeze({
     slot: "basic",
     element: "spark",
     target: "enemy",
-    powerMult: 1.0,
+    powerMult: 0.95,
     breakValue: 1,
     spDelta: 1,
     energyGain: 24,
@@ -154,10 +154,10 @@ export const SKILLS = Object.freeze({
     slot: "skill",
     element: "spark",
     target: "enemy",
-    powerMult: 1.55,
+    powerMult: 1.4,
     breakValue: 2,
     spDelta: -1,
-    energyGain: 36,
+    energyGain: 38,
     statuses: Object.freeze([Object.freeze({ id: "blind", duration: 2 })]),
     chargeKey: "onMainSkill",
   }),
@@ -168,7 +168,7 @@ export const SKILLS = Object.freeze({
     slot: "ult",
     element: "spark",
     target: "enemy",
-    powerMult: 3.15,
+    powerMult: 2.95,
     breakValue: 2,
     statuses: Object.freeze([Object.freeze({ id: "blind", duration: 2 })]),
     energyCost: 100,
@@ -182,7 +182,7 @@ export const SKILLS = Object.freeze({
     slot: "support",
     element: "ember",
     target: "enemy",
-    powerMult: 1.55,
+    powerMult: 1.6,
     breakValue: 2,
     selfStatuses: Object.freeze([Object.freeze({ id: "atk_up", duration: 1 })]),
     cutsceneType: "mini",
