@@ -36,7 +36,7 @@ for (const u of ROSTER) {
 const MAIN_CENTER = { x: 152, y: 146 };
 const BOSS_CENTER = { x: 322, y: 104 };
 
-export function createFxOverlay(width = 480, height = 270) {
+export function createFxOverlay(width = 480, height = 270, { onUltImpact = null } = {}) {
   let shakeTime = 0;
   let shakeDuration = 0.28;
   let shakeMagnitude = 0;
@@ -77,6 +77,7 @@ export function createFxOverlay(width = 480, height = 270) {
     onImpact: () => {
       triggerShake(9, 0.45);
       triggerHitStop(0.08);
+      if (typeof onUltImpact === "function") onUltImpact();
     },
   });
 
