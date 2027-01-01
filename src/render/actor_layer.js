@@ -122,7 +122,6 @@ function prepareSpriteCanvas(img) {
   };
 }
 
-// Hình tạm nhẹ lúc đang tải ảnh (hoặc khi chưa up file)
 function bakePlaceholderSprite() {
   const g = createGrid(20, 20);
   g.rect(7, 2, 6, 3, "G");
@@ -131,17 +130,20 @@ function bakePlaceholderSprite() {
   g.rect(8, 8, 4, 4, "d");
   g.rect(7, 15, 6, 3, "r");
   g.applyOutline("o");
-  const color = renderGridToCanvas(g, {
-    o: "#04120d",
-    d: "#0b4a33",
-    G: "#1db363",
-    y: "#eab308",
-    r: "#d62839",
-  }, 2);
+  const color = renderGridToCanvas(
+    g,
+    {
+      o: "#04120d",
+      d: "#0b4a33",
+      G: "#1db363",
+      y: "#eab308",
+      r: "#d62839",
+    },
+    2
+  );
   return { color, white: makeWhiteFlashCanvas(color) };
 }
 
-// ---------- Cắt lát sóng sin cho sprite Rayquaza ----------
 function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
   const srcW = sprite.naturalWidth || sprite.width;
   const srcH = sprite.naturalHeight || sprite.height;
@@ -156,9 +158,8 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
 
   for (let dy = 0; dy < drawH; dy += SLICE_H) {
     const h = Math.min(SLICE_H, drawH - dy);
-    const v = (dy + h * 0.5) / drawH; // 0 = chóp sừng, ~0.3 = đầu, 1 = vòng thân & đuôi
+    const v = (dy + h * 0.5) / drawH;
 
-    // Khóa gần như đứng yên ở vùng mặt (0.20..0.40) để mắt/hàm sắc nét
     let mask;
     if (v < 0.2) {
       mask = ((0.2 - v) / 0.2) * 0.55;
@@ -169,17 +170,14 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
       mask = 0.14 + Math.pow(bodyT, 1.25) * 1.15;
     }
 
-    // Sóng lượn êm từ cổ xuống thân cuộn & đuôi
     const idleAmp = isLunging ? 3.2 : 2.3;
     let waveX = Math.sin(v * 7.4 - elapsed * 3.6) * idleAmp * mask;
 
-    // Khi lao đánh: kéo trễ phần thân dưới về sau để tạo quán tính
     if (isLunging) {
       const dragT = Math.max(0, v - 0.32);
       waveX -= dragT * 9.5 * lungeArc;
     }
 
-    // Khi bị đập: sóng giật cao tần dội nhanh từ đầu xuống đuôi
     if (isRecoiling) {
       const whip = Math.sin(v * 18 - elapsed * 38) * 4.8 * recoilRatio;
       waveX += whip * (0.25 + v * 0.9);
@@ -203,7 +201,6 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
   }
 }
 
-// ---------- Boss Hộ Pháp Thiết (hướng trái, 3 trạng thái) ----------
 const GOLEM_PALETTE = {
   o: "#070c16",
   s: "#1e293b",
@@ -316,6 +313,8 @@ function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
     x: homeX,
     y: homeY,
     z: isBoss ? 0 : 4,
+    alpha: 1,
+    defeatProgress: 0,
     scaleX: 1,
     scaleY: 1,
     lungeTimer: 0,
@@ -336,6 +335,8 @@ export function createActorLayer(trailBuffer = null) {
   let raySprite = null;
   let rayWhite = null;
   let rayLoadState = "loading";
+  let introTimer = 0.42;
+  const introDuration = 0.42;
 
   const main = createActorState({
     id: "main",
@@ -440,10 +441,13 @@ export function createActorLayer(trailBuffer = null) {
   }
 
   function resetActors() {
+    introTimer = introDuration;
     for (const a of [main, boss]) {
-      a.x = a.homeX;
-      a.y = a.homeY;
-      a.z = a.isBoss ? 0 : 4;
+      a.x = a.homeX + (a.isBoss ? 24 : -28);
+      a.y = a.homeY + (a.isBoss ? -12 : 10);
+      a.z = a.isBoss ? 6 : 10;
+      a.alpha = 1;
+      a.defeatProgress = 0;
       a.scaleX = 1;
       a.scaleY = 1;
       a.lungeTimer = 0;
@@ -456,12 +460,25 @@ export function createActorLayer(trailBuffer = null) {
   function updateActor(actor, dt, snap) {
     actor.phase += dt * (actor.isBoss ? 2.2 : 3.0);
 
+    const isDefeated =
+      (actor.isBoss && (snap?.phase === "win" || snap?.boss?.hp <= 0)) ||
+      (!actor.isBoss && (snap?.phase === "lose" || snap?.main?.hp <= 0));
+
+    if (isDefeated) {
+      actor.defeatProgress = Math.min(1, actor.defeatProgress + dt * 2.1);
+    } else {
+      actor.defeatProgress = Math.max(0, actor.defeatProgress - dt * 5);
+    }
+
+    const introRatio = introTimer > 0 ? introTimer / introDuration : 0;
+    const easeIntro = introRatio * introRatio;
+
     const idleHover = actor.isBoss
       ? Math.max(0, Math.sin(actor.phase)) * 1.4
       : 4 + Math.sin(actor.phase) * 2.4;
 
-    let offsetX = 0;
-    let offsetY = 0;
+    let offsetX = actor.isBoss ? easeIntro * 28 : -easeIntro * 30;
+    let offsetY = actor.isBoss ? -easeIntro * 14 : easeIntro * 8;
     let jumpZ = idleHover;
 
     if (actor.lungeTimer > 0) {
@@ -492,30 +509,35 @@ export function createActorLayer(trailBuffer = null) {
       offsetY -= Math.abs(actor.recoilOffset) * 0.16 * rArc;
     }
 
+    offsetY += actor.defeatProgress * 18;
+    actor.alpha = clamp(1 - introRatio * 0.55 - actor.defeatProgress * 0.85, 0.08, 1);
+
     actor.x += (actor.homeX + offsetX - actor.x) * Math.min(1, dt * 18);
     actor.y += (actor.homeY + offsetY - actor.y) * Math.min(1, dt * 18);
-    actor.z = actor.isBoss && snap?.boss?.isBroken ? 0 : jumpZ;
+    actor.z = actor.isBoss && (snap?.boss?.isBroken || isDefeated) ? 0 : jumpZ;
 
     const breathSquash = Math.sin(actor.phase) * (actor.isBoss ? 0.025 : 0.018);
-    const targetScaleX = 1 - breathSquash;
-    const targetScaleY = 1 + breathSquash;
+    const targetScaleX = 1 - breathSquash + actor.defeatProgress * 0.08;
+    const targetScaleY = 1 + breathSquash - actor.defeatProgress * 0.22;
     actor.scaleX += (targetScaleX - actor.scaleX) * Math.min(1, dt * 11);
     actor.scaleY += (targetScaleY - actor.scaleY) * Math.min(1, dt * 11);
   }
 
   function update(dt, snap) {
     elapsed += dt;
+    if (introTimer > 0) introTimer = Math.max(0, introTimer - dt);
     updateActor(main, dt, snap);
     updateActor(boss, dt, snap);
   }
 
   function drawShadow(ctx, actor) {
     const heightFactor = clamp(1 - actor.z / 30, 0.5, 1);
+    const fade = clamp(1 - actor.defeatProgress * 0.7, 0.2, 1);
     const rx = (actor.isBoss ? 30 : 38) * heightFactor;
     const ry = (actor.isBoss ? 7 : 8) * heightFactor;
 
     ctx.save();
-    ctx.fillStyle = `rgba(3, 7, 14, ${(0.58 * heightFactor).toFixed(2)})`;
+    ctx.fillStyle = `rgba(3, 7, 14, ${(0.58 * heightFactor * fade).toFixed(2)})`;
     ctx.beginPath();
     ctx.ellipse(Math.round(actor.x), Math.round(actor.homeY + 1), rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -577,8 +599,7 @@ export function createActorLayer(trailBuffer = null) {
 
     const useSprite = flashTimer > 0 && rayWhite ? rayWhite : raySprite;
 
-    // Đứng chờ: góc 0° giữ nét pixel sắc; Lao đánh nghiêng tới (+), trúng đòn ngả sau (-)
-    let tilt = 0;
+    let tilt = -main.defeatProgress * 0.24;
     if (main.lungeTimer > 0) {
       tilt += 0.11 * Math.sin((1 - main.lungeTimer / main.lungeDuration) * Math.PI);
     }
@@ -607,6 +628,9 @@ export function createActorLayer(trailBuffer = null) {
     const drawX = Math.round(actor.x - drawW / 2);
     const drawY = Math.round(actor.y - drawH - actor.z);
 
+    ctx.save();
+    ctx.globalAlpha = actor.alpha;
+
     if (actor.isBoss) {
       let sprite;
       if (u.isBroken) sprite = flashTimer > 0 ? golemBrokenWhite : golemBroken;
@@ -614,10 +638,12 @@ export function createActorLayer(trailBuffer = null) {
       else sprite = flashTimer > 0 ? golemNormalWhite : golemNormal;
       ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
       drawBossAuras(ctx, drawX, drawY, drawW, drawH, u);
+      ctx.restore();
       return;
     }
 
     drawMainActor(ctx, drawX, drawY, drawW, drawH, u, flashTimer);
+    ctx.restore();
   }
 
   function render(ctx, snap) {
@@ -630,5 +656,11 @@ export function createActorLayer(trailBuffer = null) {
     ctx.restore();
   }
 
-  return Object.freeze({ playAttack, playHit, resetActors, update, render });
+  return Object.freeze({
+    playAttack,
+    playHit,
+    resetActors,
+    update,
+    render,
+  });
 }
