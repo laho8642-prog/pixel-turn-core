@@ -7,9 +7,11 @@ export const ELEMENT_LABELS = Object.freeze({
 });
 
 export const SKILLS = Object.freeze({
+  // === RAYQUAZA (Main) ===
   main_basic: Object.freeze({
     id: "main_basic",
     name: "Long Trảo",
+    btnLabel: "Long Trảo",
     slot: "basic",
     element: "ember",
     target: "enemy",
@@ -22,6 +24,7 @@ export const SKILLS = Object.freeze({
   main_skill: Object.freeze({
     id: "main_skill",
     name: "Phá Không Kích",
+    btnLabel: "Phá Không",
     slot: "skill",
     element: "ember",
     target: "enemy",
@@ -34,6 +37,7 @@ export const SKILLS = Object.freeze({
   main_ult: Object.freeze({
     id: "main_ult",
     name: "Họa Long Điểm Tình",
+    btnLabel: "Họa Long",
     slot: "ult",
     element: "ember",
     target: "enemy",
@@ -43,6 +47,146 @@ export const SKILLS = Object.freeze({
     cutsceneType: "full",
   }),
 
+  // === GROUDON (Main) ===
+  groudon_basic: Object.freeze({
+    id: "groudon_basic",
+    name: "Dung Nham Chùy",
+    btnLabel: "Dung Nham",
+    slot: "basic",
+    element: "guard",
+    target: "enemy",
+    powerMult: 1.05,
+    breakValue: 1,
+    spDelta: 1,
+    energyGain: 24,
+    chargeKey: "onMainBasic",
+  }),
+  groudon_skill: Object.freeze({
+    id: "groudon_skill",
+    name: "Địa Chấn Giáp",
+    btnLabel: "Địa Chấn",
+    slot: "skill",
+    element: "guard",
+    target: "enemy",
+    powerMult: 1.35,
+    breakValue: 2,
+    spDelta: -1,
+    energyGain: 36,
+    shieldAmount: 135,
+    selfStatuses: Object.freeze([Object.freeze({ id: "atk_up", duration: 2 })]),
+    chargeKey: "onMainSkill",
+  }),
+  groudon_ult: Object.freeze({
+    id: "groudon_ult",
+    name: "Đoạn Nhai Chi Kiếm",
+    btnLabel: "Đoạn Nhai",
+    slot: "ult",
+    element: "guard",
+    target: "enemy",
+    powerMult: 3.15,
+    breakValue: 3,
+    shieldAmount: 140,
+    energyCost: 100,
+    cutsceneType: "full",
+  }),
+
+  // === KYOGRE (Main) ===
+  kyogre_basic: Object.freeze({
+    id: "kyogre_basic",
+    name: "Thủy Tiễn",
+    btnLabel: "Thủy Tiễn",
+    slot: "basic",
+    element: "frost",
+    target: "enemy",
+    powerMult: 0.95,
+    breakValue: 1,
+    spDelta: 1,
+    energyGain: 25,
+    chargeKey: "onMainBasic",
+  }),
+  kyogre_skill: Object.freeze({
+    id: "kyogre_skill",
+    name: "Triều Dâng",
+    btnLabel: "Triều Dâng",
+    slot: "skill",
+    element: "frost",
+    target: "enemy",
+    powerMult: 1.4,
+    breakValue: 2,
+    spDelta: -1,
+    energyGain: 38,
+    healAmount: 105,
+    selfStatuses: Object.freeze([Object.freeze({ id: "spd_up", duration: 2 })]),
+    chargeKey: "onMainSkill",
+  }),
+  kyogre_ult: Object.freeze({
+    id: "kyogre_ult",
+    name: "Căn Nguyên Ba Động",
+    btnLabel: "Ba Động",
+    slot: "ult",
+    element: "frost",
+    target: "enemy",
+    powerMult: 3.0,
+    breakValue: 2,
+    healAmount: 160,
+    energyCost: 100,
+    cutsceneType: "full",
+  }),
+
+  // === GIRATINA (Main) ===
+  giratina_basic: Object.freeze({
+    id: "giratina_basic",
+    name: "Quỷ Trảo",
+    btnLabel: "Quỷ Trảo",
+    slot: "basic",
+    element: "spark",
+    target: "enemy",
+    powerMult: 1.0,
+    breakValue: 1,
+    spDelta: 1,
+    energyGain: 24,
+    chargeKey: "onMainBasic",
+  }),
+  giratina_skill: Object.freeze({
+    id: "giratina_skill",
+    name: "Bóng Tối Ảo",
+    btnLabel: "Bóng Tối",
+    slot: "skill",
+    element: "spark",
+    target: "enemy",
+    powerMult: 1.55,
+    breakValue: 2,
+    spDelta: -1,
+    energyGain: 36,
+    statuses: Object.freeze([Object.freeze({ id: "blind", duration: 2 })]),
+    chargeKey: "onMainSkill",
+  }),
+  giratina_ult: Object.freeze({
+    id: "giratina_ult",
+    name: "Ám Ảnh Tiềm Kích",
+    btnLabel: "Ám Ảnh",
+    slot: "ult",
+    element: "spark",
+    target: "enemy",
+    powerMult: 3.15,
+    breakValue: 2,
+    statuses: Object.freeze([Object.freeze({ id: "blind", duration: 2 })]),
+    energyCost: 100,
+    cutsceneType: "full",
+  }),
+
+  // === SUPPORT SKILLS ===
+  sp_ray_strike: Object.freeze({
+    id: "sp_ray_strike",
+    name: "Thăng Long Phá",
+    slot: "support",
+    element: "ember",
+    target: "enemy",
+    powerMult: 1.55,
+    breakValue: 2,
+    selfStatuses: Object.freeze([Object.freeze({ id: "atk_up", duration: 1 })]),
+    cutsceneType: "mini",
+  }),
   sp_shield_buff: Object.freeze({
     id: "sp_shield_buff",
     name: "Giáp Đại Địa",
@@ -75,6 +219,7 @@ export const SKILLS = Object.freeze({
     cutsceneType: "mini",
   }),
 
+  // === BOSS 1: AGGRON ===
   boss_strike: Object.freeze({
     id: "boss_strike",
     name: "Trảm Thiết",
@@ -103,6 +248,7 @@ export const SKILLS = Object.freeze({
     consumesStatus: "charged",
   }),
 
+  // === BOSS 2: DEOXYS ===
   boss2_slash: Object.freeze({
     id: "boss2_slash",
     name: "Xung Kích Tâm",
