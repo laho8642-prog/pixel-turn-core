@@ -97,6 +97,11 @@ body {
   white-space: nowrap;
 }
 
+.btn-stage {
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
 .btn-danger {
   border-color: rgba(248, 113, 113, 0.55);
   color: #fca5a5;
@@ -582,7 +587,7 @@ body {
 }
 
 .end-card {
-  width: min(88vw, 310px);
+  width: min(88vw, 320px);
   padding: 16px 18px;
   border-radius: 8px;
   text-align: center;
@@ -619,12 +624,17 @@ body {
   color: #94a3b8;
 }
 
-.btn-replay {
+.end-actions {
   margin-top: 12px;
-  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.btn-replay {
+  flex: 1;
   min-height: 42px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.04em;
   cursor: pointer;
@@ -637,6 +647,131 @@ body {
   border-color: #f87171;
   background: rgba(185, 28, 28, 0.35);
   color: #fee2e2;
+}
+
+.btn-end-stage,
+.end-card.is-lose .btn-end-stage {
+  border-color: rgba(52, 211, 153, 0.75);
+  background: rgba(6, 95, 70, 0.38);
+  color: #a7f3d0;
+}
+
+/* Bảng Chọn Màn */
+.stage-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(4, 9, 18, 0.7);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  z-index: 28;
+}
+
+.stage-modal {
+  width: min(92vw, 480px);
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(8, 15, 28, 0.97);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.stage-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #a7f3d0;
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.stage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-family: inherit;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  cursor: pointer;
+}
+
+.stage-card.is-active {
+  border-color: #34d399;
+  background: rgba(6, 78, 59, 0.35);
+}
+
+.stage-card.is-locked,
+.stage-card:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.stage-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-card-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.stage-card-badge {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 8px;
+  font-weight: 800;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #e2e8f0;
+}
+
+.stage-card.is-active .stage-card-badge {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.25);
+  color: #a7f3d0;
+}
+
+.stage-card-boss {
+  font-size: 14px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.stage-card-tag {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.stage-card-rec {
+  margin-top: 2px;
+  font-size: 9px;
+  color: #94a3b8;
 }
 
 /* Nhật ký */
@@ -731,9 +866,20 @@ body {
     font-size: 18px;
   }
 
+  .end-actions {
+    margin-top: 8px;
+  }
+
   .btn-replay {
     min-height: 38px;
-    margin-top: 8px;
+  }
+
+  .stage-modal {
+    padding: 10px 12px;
+  }
+
+  .stage-card {
+    padding: 8px;
   }
 }
 
@@ -747,6 +893,7 @@ body {
   .hud-status-group,
   .hud-action-group {
     justify-content: center;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
@@ -811,6 +958,10 @@ body {
   .sp-top-row {
     justify-content: center;
     gap: 4px;
+  }
+
+  .stage-grid {
+    grid-template-columns: 1fr;
   }
 
   .log-drawer {
