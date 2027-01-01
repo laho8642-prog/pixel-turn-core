@@ -1,76 +1,313 @@
-// Cutscene Nộ 7.65s (7 cảnh) - bản hoàn chỉnh:
-// sao kim cương vuốt nhọn, mắt sạch chuẩn tâm ngươi, dải gió vuốt đuôi,
-// sóng xung kích phát đúng hàm gầm, dư ảnh silhouette mượt, cột sáng tỏa đáy.
-import { createRig } from "./ult_rig.js";
+// Cutscene Nộ 3.6s (bản gọn 1 con toàn thân, không ghép khớp):
+// Xuất hiện + ấn trận -> Gồng khí & tên chiêu -> Lao vào Boss + dư ảnh -> Va chạm & sát thương.
 
-const T_EYE = 1.35;
-const T_SKY = 2.25;
-const T_ROAR = 3.75;
-const T_CHARGE = 4.75;
-const T_DIVE = 5.65;
-const T_HIT = 6.45;
-const DURATION = 7.65;
+const DRAGON_SRC = "./assets/ray_sheet.png"; // Muốn dùng ảnh đơn 1000028483.png thì up vào assets/ rồi đổi tên ở đây
+const SKILL_NAME = "HỌA LONG ĐIỂM TÌNH";
+
+const T_CHARGE = 0.85;
+const T_DIVE = 1.95;
+const T_HIT = 2.45;
+const DURATION = 3.6;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
-const easeIn = (v) => clamp01(v) ** 2.4;
+const easeIn = (v) => clamp01(v) ** 2.6;
 const lerp = (a, b, k) => a + (b - a) * k;
 const rand = (i) => (Math.sin(i * 91.7) * 43758.5453 + 100000) % 1;
+
+function makeCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  return c;
+}
+
+function buildTint(src, r, g, b) {
+  const c = makeCanvas(src.width, src.height);
+  const ctx = c.getContext("2d");
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] > 32) {
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function trimCanvas(src) {
+  const w = src.width;
+  const h = src.height;
+  const d = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  let found = false;
+
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (d[(y * w + x) * 4 + 3] > 28) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        found = true;
+      }
+    }
+  }
+  if (!found) return null;
+
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  const out = makeCanvas(cw, ch);
+  out.getContext("2d").drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
+  return {
+    canvas: out,
+    sil: buildTint(out, 16, 185, 129),
+    dark: buildTint(out, 6, 48, 36),
+    flash: buildTint(out, 236, 253, 245),
+    w: cw,
+    h: ch,
+  };
+}
+
+function extractSingleDragon(img) {
+  try {
+    const natW = img.naturalWidth;
+    const natH = img.naturalHeight;
+    if (!natW || !natH) return null;
+
+    // Sheet ngang (ray_sheet.png) -> chỉ cắt góc trên-trái lấy con FULL BODY
+    // Ảnh đơn gần vuông (1000028483.png) -> giữ nguyên toàn bộ ảnh
+    const isSheet = natW / natH > 1.25;
+    const cropW = isSheet ? Math.round(natW * 0.242) : natW;
+    const cropH = isSheet ? Math.round(natH * 0.525) : natH;
+
+    const scale = Math.min(1, 384 / Math.max(cropW, cropH));
+    const cw = Math.max(1, Math.round(cropW * scale));
+    const ch = Math.max(1, Math.round(cropH * scale));
+    const canvas = makeCanvas(cw, ch);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, cropW, cropH, 0, 0, cw, ch);
+
+    const imgData = ctx.getImageData(0, 0, cw, ch);
+    const d = imgData.data;
+
+    const corners = [
+      0,
+      (cw - 1) * 4,
+      (ch - 1) * cw * 4,
+      ((ch - 1) * cw + (cw - 1)) * 4,
+    ];
+    let alphaSum = 0;
+    for (let i = 0; i < corners.length; i += 1) alphaSum += d[corners[i] + 3];
+    const isTransparent = alphaSum / 4 < 140;
+
+    if (!isTransparent) {
+      const bg = [d[0], d[1], d[2]];
+      const bgLum = (bg[0] + bg[1] + bg[2]) / 3;
+      const total = cw * ch;
+
+      if (bgLum >= 128) {
+        // Nền sáng/trắng (vd: 1000028483.png): flood-fill từ 4 viền, giữ nguyên viền đen + móng trắng
+        const visited = new Uint8Array(total);
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const isBg = (p) => {
+          const o = p * 4;
+          if (d[o + 3] < 24) return true;
+          return (
+            Math.abs(d[o] - bg[0]) +
+              Math.abs(d[o + 1] - bg[1]) +
+              Math.abs(d[o + 2] - bg[2]) <=
+            58
+          );
+        };
+        const push = (x, y) => {
+          if (x < 0 || y < 0 || x >= cw || y >= ch) return;
+          const p = y * cw + x;
+          if (!visited[p] && isBg(p)) {
+            visited[p] = 1;
+            queue[tail++] = p;
+          }
+        };
+
+        for (let x = 0; x < cw; x += 1) {
+          push(x, 0);
+          push(x, ch - 1);
+        }
+        for (let y = 1; y < ch - 1; y += 1) {
+          push(0, y);
+          push(cw - 1, y);
+        }
+        while (head < tail) {
+          const p = queue[head++];
+          d[p * 4 + 3] = 0;
+          const x = p % cw;
+          const y = (p / cw) | 0;
+          push(x - 1, y);
+          push(x + 1, y);
+          push(x, y - 1);
+          push(x, y + 1);
+        }
+      } else {
+        // Nền tối/đen (ray_sheet.png): chọn đúng thân rồng màu + điểm sáng trắng, bỏ chữ xám mờ, bù viền đen 2px
+        const fg = new Uint8Array(total);
+        for (let p = 0; p < total; p += 1) {
+          const o = p * 4;
+          if (d[o + 3] < 28) continue;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) > 26 || r + g + b > 440) {
+            fg[p] = 1;
+          }
+        }
+
+        const labels = new Int32Array(total);
+        const queue = new Int32Array(total);
+        const comps = [];
+        let nextId = 1;
+
+        for (let start = 0; start < total; start += 1) {
+          if (!fg[start] || labels[start]) continue;
+          const id = nextId++;
+          let head = 0;
+          let tail = 0;
+          labels[start] = id;
+          queue[tail++] = start;
+          let x0 = cw, y0 = ch, x1 = 0, y1 = 0, count = 0;
+
+          while (head < tail) {
+            const p = queue[head++];
+            const x = p % cw;
+            const y = (p / cw) | 0;
+            count += 1;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+
+            for (let dy = -1; dy <= 1; dy += 1) {
+              const ny = y + dy;
+              if (ny < 0 || ny >= ch) continue;
+              const row = ny * cw;
+              for (let dx = -1; dx <= 1; dx += 1) {
+                const nx = x + dx;
+                if (nx < 0 || nx >= cw) continue;
+                const np = row + nx;
+                if (fg[np] && !labels[np]) {
+                  labels[np] = id;
+                  queue[tail++] = np;
+                }
+              }
+            }
+          }
+          comps.push({ id, x0, y0, x1, y1, count });
+        }
+
+        let main = null;
+        for (const c of comps) {
+          if (!main || c.count > main.count) main = c;
+        }
+        if (!main) return null;
+
+        const padBox = Math.round(cw * 0.08);
+        const keptIds = new Set([main.id]);
+        for (const c of comps) {
+          if (
+            c.count >= 2 &&
+            c.x1 >= main.x0 - padBox &&
+            c.x0 <= main.x1 + padBox &&
+            c.y1 >= main.y0 - padBox &&
+            c.y0 <= main.y1 + padBox
+          ) {
+            keptIds.add(c.id);
+          }
+        }
+
+        const keep = new Uint8Array(total);
+        for (let p = 0; p < total; p += 1) {
+          if (labels[p] && keptIds.has(labels[p])) keep[p] = 1;
+        }
+
+        // Mở rộng viền đen 2px quanh thân rồng để tách nền rõ và sạch
+        const visible = new Uint8Array(keep);
+        for (let y = 0; y < ch; y += 1) {
+          const row = y * cw;
+          for (let x = 0; x < cw; x += 1) {
+            if (!keep[row + x]) continue;
+            for (let dy = -2; dy <= 2; dy += 1) {
+              const ny = y + dy;
+              if (ny < 0 || ny >= ch) continue;
+              const nRow = ny * cw;
+              const rem = 2 - Math.abs(dy);
+              for (let dx = -rem; dx <= rem; dx += 1) {
+                const nx = x + dx;
+                if (nx >= 0 && nx < cw) visible[nRow + nx] = 1;
+              }
+            }
+          }
+        }
+
+        for (let p = 0; p < total; p += 1) {
+          const o = p * 4;
+          if (!visible[p]) {
+            d[o + 3] = 0;
+          } else if (!keep[p]) {
+            d[o] = 6;
+            d[o + 1] = 20;
+            d[o + 2] = 16;
+            d[o + 3] = 255;
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    return trimCanvas(canvas);
+  } catch (err) {
+    console.warn("Không tách được sprite toàn thân:", err);
+    return null;
+  }
+}
 
 export function createUltCutscene({ width, height, target, onImpact }) {
   let time = -1;
   let damage = 0;
   let hitFired = false;
-  const rig = createRig();
-  const unit = Math.min(width / 480, height / 270) || 1;
+  let sprite = null;
 
+  const img = new Image();
+  img.onload = () => {
+    sprite = extractSingleDragon(img);
+  };
+  img.onerror = () => console.error("Không nạp được", DRAGON_SRC);
+  img.src = DRAGON_SRC;
+
+  const unit = Math.min(width / 480, height / 270) || 1;
   const getTarget = () => ({
     x: target?.x ?? width * 0.74,
     y: target?.y ?? height * 0.56,
   });
 
+  // Chạm màn đấu để tua nhanh tới đòn lao vào Boss
   window.addEventListener("pointerdown", (e) => {
-    if (time > 0.35 && time < T_DIVE && e?.target?.tagName === "CANVAS") {
+    if (time > 0.3 && time < T_DIVE && e?.target?.tagName === "CANVAS") {
       time = T_DIVE;
     }
   });
 
   function fill(ctx, color, alpha = 1) {
+    ctx.save();
     ctx.globalAlpha = clamp01(alpha);
     ctx.fillStyle = color;
     ctx.fillRect(-24, -24, width + 48, height + 48);
-    ctx.globalAlpha = 1;
-  }
-
-  function speedLines(ctx, angle, color, count, speed) {
-    const spanX = Math.max(width, height) + 200;
-    const spanY = height + 200;
-    ctx.save();
-    ctx.translate(width / 2, height / 2);
-    ctx.rotate(angle);
-    ctx.fillStyle = color;
-    for (let i = 0; i < count; i += 1) {
-      const x = spanX / 2 - ((rand(i + 3) * spanX + time * speed) % spanX);
-      const y = rand(i + 41) * spanY - spanY / 2;
-      ctx.fillRect(x, y, (28 + rand(i) * 90) * unit, 1 + (i % 2));
-    }
     ctx.restore();
-  }
-
-  // Sao kim cương 4 cánh vuốt nhọn thay cho chữ + thô
-  function flare(ctx, x, y, armX, armY, waist, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x, y - armY);
-    ctx.lineTo(x + waist, y - waist);
-    ctx.lineTo(x + armX, y);
-    ctx.lineTo(x + waist, y + waist);
-    ctx.lineTo(x, y + armY);
-    ctx.lineTo(x - waist, y + waist);
-    ctx.lineTo(x - armX, y);
-    ctx.lineTo(x - waist, y - waist);
-    ctx.closePath();
-    ctx.fill();
   }
 
   function circle(ctx, x, y, r, color, stroke, lw = 2) {
@@ -87,14 +324,34 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     }
   }
 
-  function particles(ctx, p, cx, cy, reach, color = "#fef08a", count = 34) {
+  function flare(ctx, x, y, armX, armY, waist, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - armY);
+    ctx.lineTo(x + waist, y - waist);
+    ctx.lineTo(x + armX, y);
+    ctx.lineTo(x + waist, y + waist);
+    ctx.lineTo(x, y + armY);
+    ctx.lineTo(x - waist, y + waist);
+    ctx.lineTo(x - armX, y);
+    ctx.lineTo(x - waist, y - waist);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function speedLines(ctx, angle, color, count, speed) {
+    const spanX = Math.max(width, height) + 200;
+    const spanY = height + 200;
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(angle);
     ctx.fillStyle = color;
     for (let i = 0; i < count; i += 1) {
-      const a = rand(i) * Math.PI * 2;
-      const r = (1 - ((p + rand(i + 9)) % 1)) * reach;
-      const sz = (i % 3 === 0 ? 3.5 : 2) * unit;
-      ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, sz, sz);
+      const x = spanX / 2 - ((rand(i + 3) * spanX + time * speed) % spanX);
+      const y = rand(i + 41) * spanY - spanY / 2;
+      ctx.fillRect(x, y, (28 + rand(i) * 90) * unit, 1 + (i % 2));
     }
+    ctx.restore();
   }
 
   function seal(ctx, cx, cy, radius, spin, alpha) {
@@ -119,370 +376,203 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.restore();
   }
 
-  function lightning(ctx, x1, y1, x2, y2, seed, color, lw) {
-    const steps = 6;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    for (let i = 1; i < steps; i += 1) {
-      const t = i / steps;
-      const jitter = (rand(seed + i * 7.3) - 0.5) * 38 * unit;
-      ctx.lineTo(lerp(x1, x2, t) + jitter, lerp(y1, y2, t) + jitter * 0.35);
+  function drawDragon(ctx, x, y, targetH, opts = {}) {
+    const { alpha = 1, rot = 0, flipX = false, mode = "normal" } = opts;
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.translate(Math.round(x), Math.round(y));
+    if (flipX) ctx.scale(-1, 1);
+    if (rot) ctx.rotate(rot);
+
+    if (sprite) {
+      const pic =
+        mode === "sil"
+          ? sprite.sil
+          : mode === "dark"
+          ? sprite.dark
+          : mode === "flash"
+          ? sprite.flash
+          : sprite.canvas;
+      const scale = targetH / sprite.h;
+      const dw = sprite.w * scale;
+      const dh = sprite.h * scale;
+      ctx.drawImage(pic, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      // Dự phòng nhẹ khi chưa tải xong ảnh
+      const r = targetH * 0.24;
+      circle(ctx, 0, 0, r * 1.45, "rgba(16, 185, 129, 0.3)");
+      circle(ctx, 0, 0, r, "#4ade80");
+      circle(ctx, 0, 0, r * 0.48, "#fef08a");
     }
-    ctx.lineTo(x2, y2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.stroke();
+    ctx.restore();
   }
 
-  // Cảnh 1: Triệu hồi toàn thân + hào quang ngọc lục bảo
-  function awakening(ctx, p) {
-    fill(ctx, "#030b0e", clamp01(0.75 + p * 3));
-    const cx = width / 2;
-    const cy = height / 2 + 2 * unit;
+  // Cảnh 1 (0 - 0.85s): Ấn trận xoay + nguyên con rồng lướt từ bóng tối vào giữa
+  function introShot(ctx, p) {
+    const t = getTarget();
+    const dir = t.x >= width * 0.5 ? 1 : -1;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const restX = cx - dir * width * 0.06;
 
-    const glowA = p < 0.34 ? 0.52 : 0.42;
-    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, height * 0.68);
-    glow.addColorStop(0, `rgba(52, 211, 153, ${glowA})`);
-    glow.addColorStop(0.55, "rgba(6, 78, 59, 0.28)");
-    glow.addColorStop(1, "rgba(3, 11, 14, 0)");
+    fill(ctx, "#030c10", lerp(0.55, 0.88, ease(p * 1.8)));
+
+    const glow = ctx.createRadialGradient(restX, cy, 8, restX, cy, height * 0.65);
+    glow.addColorStop(0, "rgba(52, 211, 153, 0.36)");
+    glow.addColorStop(0.55, "rgba(6, 78, 59, 0.2)");
+    glow.addColorStop(1, "rgba(3, 12, 16, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(-24, -24, width + 48, height + 48);
 
-    seal(
-      ctx,
-      cx,
-      cy,
-      height * 0.38 * ease(p * 1.4),
-      p * 0.9,
-      0.5 + 0.3 * Math.sin(p * Math.PI)
-    );
-    particles(ctx, p * 1.8, cx, cy, Math.min(width, height) * 0.72, "#6ee7b7", 30);
+    seal(ctx, restX, cy, height * 0.4 * ease(p * 1.3), p * 1.2, 0.55);
+    speedLines(ctx, dir > 0 ? 0 : Math.PI, "rgba(74, 222, 128, 0.32)", 32, 620);
 
-    const flashIdx = Math.floor(time * 18);
-    if (p < 0.36 || (p > 0.64 && p < 0.78)) {
-      lightning(
-        ctx,
-        cx - 140 * unit,
-        0,
-        cx - 50 * unit,
-        height,
-        flashIdx,
-        "#a7f3d0",
-        2.4 * unit
-      );
-      lightning(
-        ctx,
-        cx + 150 * unit,
-        0,
-        cx + 70 * unit,
-        height,
-        flashIdx + 19,
-        "#fde047",
-        1.8 * unit
-      );
-    }
+    const k = ease(p);
+    const x = lerp(cx - dir * width * 0.3, restX, k);
+    const y = lerp(cy + 14 * unit, cy, k);
+    const h = height * lerp(0.62, 0.78, k);
 
-    const bob = Math.sin(p * 6) * 4 * unit;
-    const drawn = rig.drawFull(
-      ctx,
-      cx,
-      cy + bob,
-      height * lerp(0.68, 0.84, ease(p)),
-      p < 0.32
-    );
-
-    if (!drawn) {
-      const k = lerp(0.68, 0.9, ease(p));
-      rig.dragon(
-        ctx,
-        (s) => [
-          cx + width * 0.22 * k * Math.cos(s),
-          cy + height * 0.24 * k * Math.sin(s),
-        ],
-        p * 5 - 1.5,
-        k
-      );
-    } else if (p >= 0.32 && p < 0.44) {
-      fill(ctx, "#ecfdf5", (1 - (p - 0.32) / 0.12) * 0.62);
+    drawDragon(ctx, x, y, h, {
+      flipX: dir < 0,
+      mode: p < 0.32 ? "dark" : "normal",
+    });
+    if (p >= 0.32 && p < 0.46) {
+      fill(ctx, "#ecfdf5", (1 - (p - 0.32) / 0.14) * 0.45);
     }
   }
 
-  // Cảnh 2: Đồng tử khai mở - mảnh mắt sạch + sao kim cương đúng tâm con ngươi
-  function eyeShot(ctx, p) {
-    fill(ctx, "#020806");
+  // Cảnh 2 (0.85 - 1.95s): Gồng khí + vòng năng lượng vàng + tên chiêu
+  function chargeShot(ctx, p) {
+    const t = getTarget();
+    const dir = t.x >= width * 0.5 ? 1 : -1;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const restX = cx - dir * width * 0.06;
 
-    ctx.save();
-    const tilt = height * 0.10;
-    const bandTop = height * 0.24;
-    const bandBot = height * 0.76;
-    ctx.beginPath();
-    ctx.moveTo(-24, bandTop + tilt);
-    ctx.lineTo(width + 24, bandTop - tilt);
-    ctx.lineTo(width + 24, bandBot - tilt);
-    ctx.lineTo(-24, bandBot + tilt);
-    ctx.closePath();
-    ctx.clip();
+    fill(ctx, "#041813", 0.9);
+    speedLines(ctx, dir > 0 ? -0.08 : Math.PI + 0.08, "#166534", 46, 940);
 
-    fill(ctx, "#04221a");
-    speedLines(ctx, -0.1, "#15803d", 48, 760);
-
-    const ex = lerp(width * 0.56, width * 0.50, ease(p * 1.4));
-    const ey = height * 0.50;
-    const k = lerp(2.05, 1.78, ease(p)) * unit;
-    rig.part(ctx, "eye", ex, ey, -0.04, k);
-
-    // Màn chớp mở kiểu anime từ giữa khung
-    if (p < 0.34) {
-      const openK = ease((p - 0.08) / 0.26);
-      const halfGap = height * 0.36 * openK;
-      ctx.fillStyle = "#02120c";
-      ctx.fillRect(-24, -24, width + 48, Math.max(0, ey - halfGap + 24));
-      ctx.fillRect(-24, ey + halfGap, width + 48, height);
-    }
-
-    if (p >= 0.32) {
-      const q = clamp01((p - 0.32) / 0.68);
-      const f = Math.sin(q * Math.PI);
-      flare(
-        ctx,
-        ex,
-        ey,
-        170 * unit * f,
-        48 * unit * f,
-        3.5 * unit * f,
-        "rgba(254, 240, 138, 0.92)"
-      );
-      flare(ctx, ex, ey, 58 * unit * f, 20 * unit * f, 2.5 * unit * f, "#ffffff");
-    }
-    ctx.restore();
-
-    ctx.strokeStyle = "#4ade80";
-    ctx.lineWidth = 2.5 * unit;
-    ctx.beginPath();
-    ctx.moveTo(-24, bandTop + tilt);
-    ctx.lineTo(width + 24, bandTop - tilt);
-    ctx.moveTo(-24, bandBot + tilt);
-    ctx.lineTo(width + 24, bandBot - tilt);
-    ctx.stroke();
-  }
-
-  // Cảnh 3: Phá vân - thân liền mạch bằng 1 kiểu đốt chuẩn + dải gió vuốt đuôi
-  function skyShot(ctx, p) {
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, "#071d38");
-    sky.addColorStop(0.55, "#0f4c5c");
-    sky.addColorStop(1, "#5fb8ad");
-    ctx.fillStyle = sky;
+    const shake = p > 0.25 ? (rand(Math.floor(time * 48)) - 0.5) * 6 * unit : 0;
+    const glow = ctx.createRadialGradient(restX, cy, 8, restX, cy, height * 0.72);
+    glow.addColorStop(0, "rgba(250, 204, 21, 0.24)");
+    glow.addColorStop(0.5, "rgba(16, 185, 129, 0.28)");
+    glow.addColorStop(1, "rgba(4, 24, 19, 0)");
+    ctx.fillStyle = glow;
     ctx.fillRect(-24, -24, width + 48, height + 48);
 
-    if (Math.sin(time * 22) > 0.94) {
-      lightning(
+    // Sóng năng lượng bung ra đều đặn
+    for (let i = 0; i < 3; i += 1) {
+      const q = (p * 1.9 + i / 3) % 1;
+      circle(
         ctx,
-        width * 0.78,
-        0,
-        width * 0.64,
-        height * 0.62,
-        Math.floor(time * 20),
-        "rgba(224,242,254,0.65)",
-        1.8 * unit
+        restX,
+        cy,
+        q * height * 0.95,
+        `rgba(254, 240, 138, ${(0.75 * (1 - q)).toFixed(2)})`,
+        true,
+        2.5 * unit
       );
     }
 
-    const wrapW = width + 200;
-    const clouds = (layer) => {
-      ctx.fillStyle = [
-        "rgba(125,211,220,0.45)",
-        "rgba(186,230,227,0.65)",
-        "rgba(236,254,255,0.88)",
-      ][layer];
-      for (let i = 0; i < 4; i += 1) {
-        const n = layer * 10 + i;
-        const x =
-          width + 60 - ((rand(n) * wrapW + time * (120 + layer * 195)) % wrapW);
-        const y = rand(n + 7) * (height * 0.8) + 18;
-        const w = (54 + layer * 28) * unit;
-        ctx.fillRect(x, y, w, 9 * unit);
-        ctx.fillRect(x + 12 * unit, y - 7 * unit, w - 26 * unit, 7 * unit);
-        ctx.fillRect(x + 20 * unit, y + 9 * unit, w - 20 * unit, 5 * unit);
-      }
-    };
-
-    clouds(0);
-    clouds(1);
-
-    const path = (s) => [
-      s * (width * 0.28) - 24,
-      height * 0.54 + height * 0.14 * Math.sin(s * 2.8),
-    ];
-    const sNow = 0.9 + p * 2.55;
-
-    // Dải gió vuốt nhọn dần về cuối đuôi
-    ctx.save();
-    ctx.lineCap = "round";
-    for (let i = 0; i < 12; i += 1) {
-      const [ax, ay] = path(sNow - i * 0.16);
-      const [bx, by] = path(sNow - (i + 1) * 0.16);
-      const k = 1 - i / 12;
-      ctx.strokeStyle = `rgba(167, 243, 208, ${(0.34 * k).toFixed(2)})`;
-      ctx.lineWidth = 11 * unit * k;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    rig.dragon(ctx, path, sNow, 1.0 * unit, "headSide");
-    clouds(2);
-  }
-
-  // Cảnh 4: Long hống đúng HEAD #6 há miệng gầm + sóng xung kích phát đúng hàm
-  function roarShot(ctx, p) {
-    fill(ctx, "#04261c");
-    speedLines(ctx, 0.24, "#166534", 66, 1020);
-
-    const mag = p > 0.16 ? (1 - p * 0.52) * 9 * unit : 0;
-    const sx = (rand(Math.floor(time * 45)) - 0.5) * mag;
-    const sy = (rand(Math.floor(time * 45) + 17) - 0.5) * mag;
-    const k = lerp(1.32, 1.82, ease(p * 1.4)) * unit;
-    const rx = width * 0.57 + sx;
-    const ry = height * 0.44 + sy;
-
-    const [mx, my] = rig.mouthOf("roar", rx, ry, -0.04, k);
-
-    for (let i = 0; i < 4; i += 1) {
-      const q = (p * 2.2 + i / 4) % 1;
-      if (q > 0.08) {
-        circle(
-          ctx,
-          mx,
-          my,
-          q * 240 * unit,
-          `rgba(254, 240, 138, ${(1 - q).toFixed(2)})`,
-          true,
-          3 * unit
-        );
-      }
+    // Hạt năng lượng hút ngược vào tâm rồng
+    ctx.fillStyle = "#fef08a";
+    for (let i = 0; i < 28; i += 1) {
+      const q = (p * 1.6 + rand(i)) % 1;
+      const a = rand(i + 13) * Math.PI * 2 + (1 - q) * 3.5;
+      const r = (1 - q) * height * 0.65;
+      ctx.fillRect(
+        restX + Math.cos(a) * r,
+        cy + Math.sin(a) * r,
+        3 * unit,
+        3 * unit
+      );
     }
 
-    rig.part(ctx, "roar", rx, ry, -0.04, k);
+    const bob = Math.sin(p * 10) * 3 * unit;
+    const h = height * lerp(0.78, 0.88, ease(p));
+    drawDragon(ctx, restX + shake, cy + bob + shake * 0.5, h, {
+      flipX: dir < 0,
+      mode: p > 0.86 ? "flash" : "normal",
+    });
 
-    // Chữ tên chiêu vào gọn, có nền sẫm nổi bật
-    const slide = ease(clamp01(p * 3.8));
-    const tx = lerp(-240 * unit, 18 * unit, slide);
+    // Chữ tên chiêu gọn gàng phía dưới
+    const slide = ease(clamp01(p * 3.2));
     const ty = height - 42 * unit;
-    ctx.fillStyle = "rgba(3, 18, 13, 0.55)";
-    ctx.fillRect(-24, ty - 24 * unit, width * 0.72 * slide, 31 * unit);
-    ctx.font = `900 ${Math.round(23 * unit)}px system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(3, 18, 13, 0.62)";
+    ctx.fillRect(-24, ty - 23 * unit, width * 0.72 * slide, 30 * unit);
+    ctx.font = `900 ${Math.round(22 * unit)}px system-ui, sans-serif`;
     ctx.textAlign = "left";
     ctx.lineWidth = 4.5 * unit;
     ctx.strokeStyle = "#03120d";
     ctx.fillStyle = "#fef08a";
-    ctx.strokeText("HỌA LONG ĐIỂM TÌNH", tx, ty);
-    ctx.fillText("HỌA LONG ĐIỂM TÌNH", tx, ty);
+    const tx = lerp(-240 * unit, 18 * unit, slide);
+    ctx.strokeText(SKILL_NAME, tx, ty);
+    ctx.fillText(SKILL_NAME, tx, ty);
   }
 
-  // Cảnh 5: Tụ long tức có quầng xoáy năng lượng sau nền
-  function chargeShot(ctx, p) {
-    fill(ctx, "#02090d");
-    const wave = (s) => [
-      width * 0.56 + s * (width * 0.25),
-      height * 0.50 +
-        26 * unit * clamp01((-s - 0.25) * 1.6) * Math.sin(s * 3.0 + time * 5.2),
-    ];
-
-    // Quầng tụ lực xanh lục bảo giúp nền có chiều sâu
-    const orbBg = ctx.createRadialGradient(
-      width * 0.64,
-      height * 0.52,
-      8,
-      width * 0.64,
-      height * 0.52,
-      height * 0.85
-    );
-    orbBg.addColorStop(0, "rgba(16, 185, 129, 0.28)");
-    orbBg.addColorStop(1, "rgba(2, 9, 13, 0)");
-    ctx.fillStyle = orbBg;
-    ctx.fillRect(-24, -24, width + 48, height + 48);
-
-    const head = rig.dragon(ctx, wave, 0, 0.88 * unit, "open");
-    const mx = head.mouthX;
-    const my = head.mouthY;
-
-    seal(ctx, mx, my, (74 - 46 * ease(p)) * unit, -p * 4.5, 0.58);
-
-    ctx.fillStyle = "#86efac";
-    for (let i = 0; i < 28; i += 1) {
-      const t = (p * 1.6 + rand(i)) % 1;
-      const a = rand(i + 13) * Math.PI * 2 + (1 - t) * 4.2;
-      const r = (1 - t) * 126 * unit;
-      ctx.fillRect(mx + Math.cos(a) * r, my + Math.sin(a) * r, 3 * unit, 3 * unit);
-    }
-
-    const r = (4 + 15 * ease(p) + Math.sin(time * 42) * 1.5) * unit;
-    circle(ctx, mx, my, r * 1.9, "rgba(74, 222, 128, 0.28)");
-    circle(ctx, mx, my, r * 1.35, "rgba(253, 224, 71, 0.45)");
-    circle(ctx, mx, my, r, "#fde047");
-    circle(ctx, mx, my, r * 0.55, "#ffffff");
-  }
-
-  // Cảnh 6: Bổ nhào kèm 2 bóng silhouette xanh ngọc mượt & mũi sao kim cương
+  // Cảnh 3 (1.95 - 2.45s): Lấy đà nhẹ rồi lao thẳng tới Boss kèm 2 bóng dư ảnh
   function diveShot(ctx, p) {
     const t = getTarget();
-    const startX = width * 0.10;
-    const startY = height * 0.14;
-    const diveAngle = Math.atan2(t.y - startY, t.x - startX);
-    fill(ctx, "#051026", 0.78);
-    speedLines(ctx, diveAngle, "#7dd3fc", 68, 1280);
+    const dir = t.x >= width * 0.5 ? 1 : -1;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const restX = cx - dir * width * 0.06;
+    const backX = restX - dir * width * 0.08;
+    const angle = Math.atan2(t.y - cy, t.x - backX);
 
-    const path = (s) => [
-      lerp(startX, t.x, s),
-      lerp(startY, t.y, s) + 10 * unit * Math.sin(s * 7) * (1 - s),
-    ];
-    const sNow = 0.26 + 0.72 * easeIn(p);
-    const k = lerp(1.02, 0.84, p) * unit;
+    fill(ctx, "#051126", 0.82);
+    speedLines(ctx, angle, "#7dd3fc", 64, 1320);
 
-    // 2 bóng silhouette xanh ngọc (sạch hơn việc chồng nguyên sprite gốc)
-    for (let g = 2; g >= 1; g -= 1) {
-      const gs = Math.max(0.05, sNow - g * 0.08);
-      ctx.save();
-      ctx.globalAlpha = g === 2 ? 0.14 : 0.26;
-      rig.dragon(ctx, path, gs, k * (0.95 + g * 0.02), "open", { tint: true });
-      ctx.restore();
+    if (p < 0.22) {
+      const k = ease(p / 0.22);
+      const x = lerp(restX, backX, k);
+      drawDragon(ctx, x, cy, height * 0.88, {
+        flipX: dir < 0,
+        rot: -0.06,
+        mode: p > 0.12 ? "flash" : "normal",
+      });
+      return;
     }
 
-    const head = rig.dragon(ctx, path, sNow, k, "open");
-    circle(
-      ctx,
-      head.mouthX,
-      head.mouthY,
-      34 * unit * (0.7 + 0.35 * p),
-      "rgba(74, 222, 128, 0.30)"
-    );
-    circle(
-      ctx,
-      head.mouthX,
-      head.mouthY,
-      13 * unit,
-      "rgba(254, 240, 138, 0.88)"
-    );
-    flare(ctx, head.mouthX, head.mouthY, 54 * unit, 28 * unit, 4 * unit, "#fef08a");
+    const q = (p - 0.22) / 0.78;
+    const go = easeIn(q);
+    const curX = lerp(backX, t.x, go);
+    const curY = lerp(cy, t.y, go);
+    const h = height * lerp(0.88, 0.56, go);
+
+    // 2 bóng silhouette xanh ngọc đuổi theo sau
+    for (let g = 2; g >= 1; g -= 1) {
+      const gq = Math.max(0, q - g * 0.12);
+      const gk = easeIn(gq);
+      drawDragon(ctx, lerp(backX, t.x, gk), lerp(cy, t.y, gk), h * (0.98 + g * 0.03), {
+        flipX: dir < 0,
+        rot: 0.14,
+        alpha: g === 2 ? 0.18 : 0.34,
+        mode: "sil",
+      });
+    }
+
+    drawDragon(ctx, curX, curY, h, { flipX: dir < 0, rot: 0.14 });
+    const fx = curX + dir * h * 0.26;
+    circle(ctx, fx, curY, 26 * unit, "rgba(74, 222, 128, 0.32)");
+    flare(ctx, fx, curY, 54 * unit, 26 * unit, 4 * unit, "#fef08a");
   }
 
-  // Cảnh 7: Impact frame -> Cột sáng tỏa đáy -> Sóng chấn động -> Tổng sát thương
+  // Cảnh 4 (2.45 - 3.60s): Nổ thẳng lên Boss thật + bảng TỔNG SÁT THƯƠNG
   function impact(ctx, p) {
     const t = getTarget();
 
-    if (p < 0.06) {
-      fill(ctx, p < 0.03 ? "#f0fdf4" : "#042f2e", 0.94);
+    if (p < 0.07) {
+      fill(ctx, p < 0.035 ? "#f0fdf4" : "#042f2e", 0.94);
       flare(
         ctx,
         t.x,
         t.y,
         Math.max(width, height),
-        Math.max(width, height) * 0.3,
-        18 * unit,
-        p < 0.03 ? "#022c22" : "#fef08a"
+        Math.max(width, height) * 0.28,
+        16 * unit,
+        p < 0.035 ? "#022c22" : "#fef08a"
       );
       return;
     }
@@ -495,39 +585,28 @@ export function createUltCutscene({ width, height, target, onImpact }) {
 
     ctx.save();
     ctx.translate(sx, sy);
-    fill(ctx, "#020b09", 0.60 * fade);
+    fill(ctx, "#020b09", 0.58 * fade);
     ctx.globalAlpha = fade;
 
-    // Cột sáng thiên trụ + quầng nổ tỏa tròn ở chân mục tiêu (hết viền cắt ngang)
-    const beamW = 96 * (1 - p * 0.7) * unit;
-    if (beamW > 2) {
-      const grad = ctx.createLinearGradient(t.x - beamW, 0, t.x + beamW, 0);
-      grad.addColorStop(0, "rgba(74, 222, 128, 0)");
-      grad.addColorStop(0.5, "rgba(220, 252, 231, 0.88)");
-      grad.addColorStop(1, "rgba(74, 222, 128, 0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(t.x - beamW, -24, beamW * 2, t.y + 24);
-    }
-
-    const baseGlow = ctx.createRadialGradient(
+    const glow = ctx.createRadialGradient(
       t.x,
-      t.y + 6 * unit,
+      t.y,
       4,
       t.x,
-      t.y + 6 * unit,
-      130 * unit * (0.4 + out * 0.7)
+      t.y,
+      140 * unit * (0.4 + out * 0.7)
     );
-    baseGlow.addColorStop(0, "rgba(254, 240, 138, 0.85)");
-    baseGlow.addColorStop(0.4, "rgba(74, 222, 128, 0.45)");
-    baseGlow.addColorStop(1, "rgba(74, 222, 128, 0)");
-    ctx.fillStyle = baseGlow;
+    glow.addColorStop(0, "rgba(254, 240, 138, 0.85)");
+    glow.addColorStop(0.45, "rgba(74, 222, 128, 0.42)");
+    glow.addColorStop(1, "rgba(74, 222, 128, 0)");
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.ellipse(t.x, t.y + 8 * unit, 140 * unit, 52 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(t.x, t.y + 6 * unit, 150 * unit, 64 * unit, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.lineWidth = 3 * unit;
     for (let i = 0; i < 3; i += 1) {
-      const r = Math.max(0, out - i * 0.14) * 200 * unit;
+      const r = Math.max(0, out - i * 0.14) * 195 * unit;
       ctx.strokeStyle = ["#fef08a", "#4ade80", "#e0f2fe"][i];
       ctx.beginPath();
       ctx.ellipse(t.x, t.y + 10 * unit, r, r * 0.42, 0, 0, Math.PI * 2);
@@ -540,27 +619,27 @@ export function createUltCutscene({ width, height, target, onImpact }) {
       t.y,
       (56 + out * 160) * unit,
       (56 + out * 140) * unit,
-      14 * (1 - p) * unit,
+      13 * (1 - p) * unit,
       "#4ade80"
     );
     flare(
       ctx,
       t.x,
       t.y,
-      (38 + out * 115) * unit,
-      (38 + out * 95) * unit,
+      (36 + out * 112) * unit,
+      (36 + out * 92) * unit,
       6 * (1 - p) * unit,
       "#ffffff"
     );
 
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 36; i += 1) {
       const a = rand(i) * Math.PI * 2;
-      const r = out * (40 + rand(i + 5) * 145) * unit;
+      const r = out * (36 + rand(i + 5) * 145) * unit;
       const sz = (i % 3 === 0 ? 4.5 : 3) * unit;
       ctx.fillStyle = i % 2 ? "#facc15" : "#4ade80";
       ctx.fillRect(
         t.x + Math.cos(a) * r,
-        t.y + Math.sin(a) * r + p * p * 68 * unit,
+        t.y + Math.sin(a) * r + p * p * 66 * unit,
         sz,
         sz
       );
@@ -587,16 +666,12 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     }
 
     ctx.restore();
-    ctx.globalAlpha = 1;
   }
 
   const SHOTS = [
-    [0, awakening, "TRIỆU HỒI THIÊN KHÔNG..."],
-    [T_EYE, eyeShot, "ĐỒNG TỬ KHAI MỞ"],
-    [T_SKY, skyShot, "PHÁ VÂN THƯỢNG THIÊN"],
-    [T_ROAR, roarShot, ""],
-    [T_CHARGE, chargeShot, "TỤ LONG TỨC"],
-    [T_DIVE, diveShot, "HỌA LONG ĐIỂM TÌNH"],
+    [0, introShot, "TRIỆU HỒI THIÊN KHÔNG"],
+    [T_CHARGE, chargeShot, ""],
+    [T_DIVE, diveShot, SKILL_NAME],
     [T_HIT, impact, ""],
   ];
 
@@ -611,26 +686,21 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.imageSmoothingEnabled = false;
     shot(ctx, clamp01((time - from) / (to - from)));
 
-    // Chớp chuyển cảnh gọn, không làm mờ mất rồng ở cảnh bổ nhào
-    if (i > 0 && time - from < 0.055) {
-      fill(ctx, "#ecfdf5", (1 - (time - from) / 0.055) * 0.5);
-    }
-
     const bar = Math.round(
-      26 * unit * clamp01(Math.min(time / 0.18, (DURATION - time) / 0.25))
+      24 * unit * clamp01(Math.min(time / 0.16, (DURATION - time) / 0.22))
     );
     ctx.fillStyle = "#020605";
     ctx.fillRect(-24, -24, width + 48, bar + 24);
     ctx.fillRect(-24, height - bar, width + 48, bar + 24);
-    if (bar > 18 * unit) {
-      ctx.font = `bold ${Math.round(12 * unit)}px system-ui, sans-serif`;
+    if (bar > 16 * unit) {
+      ctx.font = `bold ${Math.round(11 * unit)}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.fillStyle = "#fef08a";
-      ctx.fillText(label, width / 2, height - 9 * unit);
+      if (label) ctx.fillText(label, width / 2, height - 8 * unit);
       if (time < T_DIVE) {
         ctx.textAlign = "right";
         ctx.fillStyle = "#64748b";
-        ctx.fillText("chạm để bỏ qua »", width - 10 * unit, 17 * unit);
+        ctx.fillText("chạm để bỏ qua »", width - 10 * unit, 16 * unit);
       }
     }
     ctx.restore();
@@ -652,7 +722,7 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     },
     update(dt) {
       if (time < 0) return;
-      time += Math.max(0, Math.min(0.1, dt));
+      time += Math.max(0, Math.min(0.1, Number(dt) || 0));
       if (!hitFired && time >= T_HIT) {
         hitFired = true;
         onImpact?.();
@@ -662,3 +732,4 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     render,
   });
 }
+     
