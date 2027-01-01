@@ -41,19 +41,21 @@ function normalizeStatuses(list, details) {
 }
 
 function deriveRoleTag(sp, skills) {
-  if (sp.roleTag) return sp.roleTag;
-  const sk = skills?.[sp.skillId];
+  if (sp?.roleTag) return sp.roleTag;
+  const sk = skills?.[sp?.skillId];
   if (!sk) return "HỖ TRỢ";
   const parts = [];
   if (sk.shieldAmount) parts.push("KHIÊN");
   if (sk.healAmount) parts.push("HỒI");
   if (sk.powerMult > 0) parts.push("ĐÁNH");
-  if (Array.isArray(sk.statuses)) {
-    for (const st of sk.statuses) {
-      if (st.id === "atk_up") parts.push("CÔNG");
-      else if (st.id === "spd_up") parts.push("TỐC");
-      else if (st.id === "blind") parts.push("MÙ");
-    }
+  const allStatuses = [
+    ...(Array.isArray(sk.statuses) ? sk.statuses : []),
+    ...(Array.isArray(sk.selfStatuses) ? sk.selfStatuses : []),
+  ];
+  for (const st of allStatuses) {
+    if (st.id === "atk_up" && !parts.includes("CÔNG")) parts.push("CÔNG");
+    else if (st.id === "spd_up" && !parts.includes("TỐC")) parts.push("TỐC");
+    else if (st.id === "blind" && !parts.includes("MÙ")) parts.push("MÙ");
   }
   return parts.length ? parts.join("+") : "HỖ TRỢ";
 }
@@ -81,6 +83,7 @@ function pickUnit(snap, key) {
   }
 
   return {
+    rosterId: String(u.rosterId || ""),
     name: u.name || (key === "boss" ? "Boss" : "Nhân vật"),
     hp: Math.round(num(rawHp, 0)),
     maxHp: Math.max(1, Math.round(num(rawMaxHp, 100))),
@@ -113,7 +116,9 @@ export function createHudLayout(
     statuses = {},
     skills = {},
     mainUnit = {},
+    roster = [],
     stages = [],
+    onSelectMain = null,
   }
 ) {
   root.innerHTML = "";
@@ -127,6 +132,7 @@ export function createHudLayout(
 
   const actionGroup = el("div", "hud-action-group");
   const stageBtn = el("button", "btn btn-stage", stages[0]?.label || "MÀN 1");
+  stageBtn.title = "Chọn đội hình & màn chơi";
   const logBtn = el("button", "btn btn-ghost", "NHẬT KÝ");
   const resetBtn = el("button", "btn btn-ghost btn-danger", "ĐẶT LẠI");
   const soundBtn = el("button", "btn btn-ghost", "ÂM BẬT");
@@ -187,19 +193,25 @@ export function createHudLayout(
     mainStatusRow
   );
 
+  // Giữ cố định 3 phần tử button để không làm đứt listener của input_handler.js khi đổi Main
   const spDock = el("div", "sp-dock");
   const spButtons = new Map();
-  for (const sp of supports) {
+  const spSlots = [];
+  for (let i = 0; i < supports.length; i += 1) {
+    const sp = supports[i];
     const btn = el("button", "sp-btn");
     const fill = el("span", "sp-fill");
     const topRow = el("span", "sp-top-row");
-    const title = el("span", "sp-name", `${spButtons.size + 1}. ${sp.name}`);
+    const title = el("span", "sp-name", `${i + 1}. ${sp.name}`);
     const meter = el("span", "sp-meter", "0%");
     const role = el("span", "sp-role", deriveRoleTag(sp, skills));
     topRow.append(title, meter);
     btn.append(fill, topRow, role);
     spDock.appendChild(btn);
-    spButtons.set(sp.id, { btn, meter, fill });
+
+    const slotRef = { btn, meter, fill, title, role, lastColor: "" };
+    spButtons.set(sp.id, slotRef);
+    spSlots.push(slotRef);
   }
 
   const basicSkill = skills[mainUnit?.skills?.basic] || skills.main_basic;
@@ -208,26 +220,28 @@ export function createHudLayout(
 
   const cmdDock = el("div", "cmd-dock");
   const basicBtn = el("button", "cmd-btn");
-  const basicSub = basicSkill?.spDelta > 0 ? `+${basicSkill.spDelta} SP` : "+1 SP";
-  basicBtn.append(
-    el("span", "", formatCmdLabel(basicSkill, "ĐÁNH THƯỜNG")),
-    el("span", "cmd-sub", basicSub)
+  const basicLabelEl = el("span", "", formatCmdLabel(basicSkill, "ĐÁNH THƯỜNG"));
+  const basicSubEl = el(
+    "span",
+    "cmd-sub",
+    basicSkill?.spDelta > 0 ? `+${basicSkill.spDelta} SP` : "+1 SP"
   );
+  basicBtn.append(basicLabelEl, basicSubEl);
   if (basicSkill?.name) basicBtn.title = basicSkill.name;
 
   const skillBtn = el("button", "cmd-btn cmd-skill");
-  const skillSub = skillSkill?.spDelta < 0 ? `${skillSkill.spDelta} SP` : "-1 SP";
-  skillBtn.append(
-    el("span", "", formatCmdLabel(skillSkill, "KỸ NĂNG")),
-    el("span", "cmd-sub", skillSub)
+  const skillLabelEl = el("span", "", formatCmdLabel(skillSkill, "KỸ NĂNG"));
+  const skillSubEl = el(
+    "span",
+    "cmd-sub",
+    skillSkill?.spDelta < 0 ? `${skillSkill.spDelta} SP` : "-1 SP"
   );
+  skillBtn.append(skillLabelEl, skillSubEl);
   if (skillSkill?.name) skillBtn.title = skillSkill.name;
 
   const ultBtn = el("button", "cmd-btn cmd-ult");
-  ultBtn.append(
-    el("span", "", formatCmdLabel(ultSkill, "TUYỆT KỸ")),
-    el("span", "cmd-sub", "NỘ")
-  );
+  const ultLabelEl = el("span", "", formatCmdLabel(ultSkill, "TUYỆT KỸ"));
+  ultBtn.append(ultLabelEl, el("span", "cmd-sub", "NỘ"));
   if (ultSkill?.name) ultBtn.title = ultSkill.name;
   cmdDock.append(basicBtn, skillBtn, ultBtn);
 
@@ -238,17 +252,91 @@ export function createHudLayout(
   const endRecord = el("div", "end-record", "");
   const endActions = el("div", "end-actions");
   const replayBtn = el("button", "btn-replay", "ĐÁNH LẠI");
-  const endStageBtn = el("button", "btn-replay btn-end-stage", "CHỌN MÀN");
+  const endStageBtn = el("button", "btn-replay btn-end-stage", "ĐỘI / MÀN");
   endActions.append(replayBtn, endStageBtn);
   endCard.append(endTitle, endMeta, endRecord, endActions);
   endOverlay.appendChild(endCard);
 
   const stageOverlay = el("div", "stage-overlay hidden");
   const stageModal = el("div", "stage-modal");
+  stageModal.style.maxHeight = "92dvh";
+  stageModal.style.overflowY = "auto";
   const stageHead = el("div", "stage-head");
-  const stageTitle = el("span", "stage-title", "CHỌN MÀN");
+  const stageTitle = el("span", "stage-title", "CHỌN ĐỘI & MÀN");
   const closeStageBtn = el("button", "btn btn-ghost", "ĐÓNG");
   stageHead.append(stageTitle, closeStageBtn);
+
+  // Khu chọn 1 trong 4 Pokémon ra trận (3 con còn lại tự làm hỗ trợ)
+  const rosterSection = el("div", "roster-section");
+  const rosterButtons = new Map();
+  if (Array.isArray(roster) && roster.length > 0) {
+    const rosterLabel = el("div", "roster-label", "CHỌN CHỦ LỰC (3 CON CÒN LẠI LÀM HỖ TRỢ)");
+    rosterLabel.style.fontSize = "10px";
+    rosterLabel.style.fontWeight = "800";
+    rosterLabel.style.letterSpacing = "0.04em";
+    rosterLabel.style.color = "#cbd5e1";
+    rosterLabel.style.margin = "2px 0 6px";
+
+    const rosterGrid = el("div", "roster-grid");
+    rosterGrid.style.display = "grid";
+    rosterGrid.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+    rosterGrid.style.gap = "6px";
+    rosterGrid.style.marginBottom = "10px";
+
+    for (const u of roster) {
+      const card = el("button", "roster-card");
+      card.type = "button";
+      card.style.display = "flex";
+      card.style.flexDirection = "column";
+      card.style.alignItems = "center";
+      card.style.justifyContent = "center";
+      card.style.gap = "2px";
+      card.style.padding = "6px 4px";
+      card.style.borderRadius = "8px";
+      card.style.border = "1px solid rgba(148, 163, 184, 0.3)";
+      card.style.background = "rgba(15, 23, 42, 0.85)";
+      card.style.color = "#f8fafc";
+      card.style.cursor = "pointer";
+      card.style.minWidth = "0";
+
+      const img = document.createElement("img");
+      img.src = u.sprite || "";
+      img.alt = u.name;
+      img.loading = "eager";
+      img.style.width = "36px";
+      img.style.height = "36px";
+      img.style.objectFit = "contain";
+      img.style.imageRendering = "pixelated";
+      img.style.pointerEvents = "none";
+
+      const nameEl = el("span", "", u.name);
+      nameEl.style.fontSize = "11px";
+      nameEl.style.fontWeight = "800";
+      nameEl.style.lineHeight = "1.1";
+      nameEl.style.whiteSpace = "nowrap";
+
+      const roleEl = el("span", "", `${elementLabels[u.element] || u.element} · ${u.mainTag || ""}`);
+      roleEl.style.fontSize = "9px";
+      roleEl.style.color = u.color || "#94a3b8";
+      roleEl.style.whiteSpace = "nowrap";
+
+      const tagEl = el("span", "", "HỖ TRỢ");
+      tagEl.style.fontSize = "8px";
+      tagEl.style.fontWeight = "800";
+      tagEl.style.padding = "1px 5px";
+      tagEl.style.borderRadius = "999px";
+      tagEl.style.background = "rgba(148, 163, 184, 0.16)";
+      tagEl.style.color = "#cbd5e1";
+
+      card.append(img, nameEl, roleEl, tagEl);
+      card.addEventListener("click", () => {
+        if (typeof onSelectMain === "function") onSelectMain(u.rosterId);
+      });
+      rosterGrid.appendChild(card);
+      rosterButtons.set(u.rosterId, { btn: card, tagEl, color: u.color || "#38bdf8" });
+    }
+    rosterSection.append(rosterLabel, rosterGrid);
+  }
 
   const stageGrid = el("div", "stage-grid");
   const stageButtons = new Map();
@@ -276,7 +364,7 @@ export function createHudLayout(
     stageGrid.appendChild(card);
     stageButtons.set(st.id, { btn: card, badge, recLine, stage: st });
   }
-  stageModal.append(stageHead, stageGrid);
+  stageModal.append(stageHead, rosterSection, stageGrid);
   stageOverlay.appendChild(stageModal);
 
   const logDrawer = el("aside", "log-drawer hidden");
@@ -311,6 +399,8 @@ export function createHudLayout(
   let stageOpen = false;
   let lastLogSig = "";
   let lastStageSig = "";
+  let lastRosterId = "";
+  let lastMainRosterId = mainUnit?.rosterId || "";
   let resetConfirmDeadline = 0;
   let resetSaveConfirmDeadline = 0;
 
@@ -319,6 +409,7 @@ export function createHudLayout(
     stageOverlay.classList.toggle("hidden", !stageOpen);
     if (stageOpen) {
       lastStageSig = "";
+      lastRosterId = "";
       if (logOpen) {
         logOpen = false;
         logDrawer.classList.add("hidden");
@@ -380,7 +471,8 @@ export function createHudLayout(
     if (floatLayer.childElementCount >= 10) {
       floatLayer.firstElementChild?.remove();
     }
-    const anchor = side === "boss" ? "float-boss" : side === "main" ? "float-main" : "float-center";
+    const anchor =
+      side === "boss" ? "float-boss" : side === "main" ? "float-main" : "float-center";
     const node = el("div", `float-pop ${anchor} float-${kind}`, text);
     const jitterX = Math.round((Math.random() - 0.5) * 34);
     const jitterY = Math.round((Math.random() - 0.5) * 18);
@@ -419,9 +511,36 @@ export function createHudLayout(
     );
   }
 
+  function syncCmdLabels(rosterId) {
+    if (!rosterId || rosterId === lastMainRosterId) return;
+    lastMainRosterId = rosterId;
+    const mDef = roster.find((u) => u.rosterId === rosterId) || mainUnit;
+    const bSk = skills[mDef?.skills?.basic] || skills.main_basic;
+    const sSk = skills[mDef?.skills?.skill] || skills.main_skill;
+    const uSk = skills[mDef?.skills?.ult] || skills.main_ult;
+
+    setText(basicLabelEl, formatCmdLabel(bSk, "ĐÁNH THƯỜNG"));
+    setText(basicSubEl, bSk?.spDelta > 0 ? `+${bSk.spDelta} SP` : "+1 SP");
+    basicBtn.title = bSk?.name || "";
+
+    setText(skillLabelEl, formatCmdLabel(sSk, "KỸ NĂNG"));
+    setText(skillSubEl, sSk?.spDelta < 0 ? `${sSk.spDelta} SP` : "-1 SP");
+    skillBtn.title = sSk?.name || "";
+
+    setText(ultLabelEl, formatCmdLabel(uSk, "TUYỆT KỸ"));
+    ultBtn.title = uSk?.name || "";
+  }
+
   function render(
     snap = {},
-    { fps = 0, logs = [], records = null, stageLabel = "", getStageInfo = null } = {}
+    {
+      fps = 0,
+      logs = [],
+      records = null,
+      stageLabel = "",
+      activeMainId = "",
+      getStageInfo = null,
+    } = {}
   ) {
     const now = performance.now();
     if (resetConfirmDeadline > 0 && now >= resetConfirmDeadline) {
@@ -439,6 +558,8 @@ export function createHudLayout(
 
     const boss = pickUnit(snap, "boss");
     const main = pickUnit(snap, "main");
+    syncCmdLabels(main.rosterId || activeMainId);
+
     const turnCount = Math.round(num(snap.turnCount ?? snap.turn, 1));
     const sp = Math.round(num(snap.sp ?? snap.skillPoints, 3));
     const maxSp = Math.max(1, Math.round(num(snap.maxSp ?? snap.maxSkillPoints ?? snap.spMax, 5)));
@@ -509,13 +630,19 @@ export function createHudLayout(
     setText(mainEpText, `NỘ ${main.energy}/${main.maxEnergy}`);
     renderStatusRow(mainStatusRow, main.statuses, new Set(["shield"]));
 
-    const supportMap = Object.fromEntries(
-      (Array.isArray(snap.supports) ? snap.supports : []).map((s) => [s.id, s])
-    );
-    for (const spItem of supports) {
-      const slot = spButtons.get(spItem.id);
-      const state = supportMap[spItem.id] || {};
-      if (!slot) continue;
+    // Cập nhật động nội dung 3 slot Support theo snap.supports[0..2]
+    const curSupports = Array.isArray(snap.supports) ? snap.supports : [];
+    for (let i = 0; i < spSlots.length; i += 1) {
+      const slot = spSlots[i];
+      const state = curSupports[i];
+      if (!slot || !state) continue;
+      setText(slot.title, `${i + 1}. ${state.name || "SP"}`);
+      setText(slot.role, deriveRoleTag(state, skills));
+      const color = state.color || "#38bdf8";
+      if (slot.lastColor !== color) {
+        slot.lastColor = color;
+        slot.fill.style.background = `linear-gradient(90deg, ${color}55, ${color}cc)`;
+      }
       const charge = Math.round(Math.min(100, Math.max(0, num(state.charge, 0))));
       const queued = num(state.queuePos, 0) > 0;
       const ready = Boolean(state.ready ?? charge >= 100);
@@ -546,7 +673,7 @@ export function createHudLayout(
       setText(
         endMeta,
         stageLabel
-          ? `${stageLabel} · ${boss.name} · ${turnCount} lượt`
+          ? `${stageLabel} · ${main.name} vs ${boss.name} · ${turnCount} lượt`
           : `Kết thúc sau ${turnCount} lượt`
       );
       if (records) {
@@ -559,35 +686,51 @@ export function createHudLayout(
       }
     }
 
-    if (stageOpen && typeof getStageInfo === "function") {
-      const infos = [];
-      const sigParts = [];
-      for (const st of stages) {
-        const info = getStageInfo(st);
-        infos.push({ st, info });
-        sigParts.push(
-          `${st.id}:${info.active ? 1 : 0}:${info.unlocked ? 1 : 0}:${info.wins}:${info.losses}:${info.bestTurns}`
-        );
+    if (stageOpen) {
+      const selectedRosterId = activeMainId || main.rosterId;
+      if (selectedRosterId && selectedRosterId !== lastRosterId) {
+        lastRosterId = selectedRosterId;
+        for (const [rid, ref] of rosterButtons.entries()) {
+          const active = rid === selectedRosterId;
+          ref.btn.style.borderColor = active ? ref.color : "rgba(148, 163, 184, 0.28)";
+          ref.btn.style.boxShadow = active ? `0 0 0 1px ${ref.color}, 0 0 12px ${ref.color}55` : "none";
+          ref.btn.style.background = active ? "rgba(30, 41, 59, 0.96)" : "rgba(15, 23, 42, 0.78)";
+          setText(ref.tagEl, active ? "CHỦ LỰC" : "HỖ TRỢ");
+          ref.tagEl.style.background = active ? ref.color : "rgba(148, 163, 184, 0.16)";
+          ref.tagEl.style.color = active ? "#020617" : "#cbd5e1";
+        }
       }
-      const sig = sigParts.join("|");
-      if (sig !== lastStageSig) {
-        lastStageSig = sig;
-        for (const { st, info } of infos) {
-          const ref = stageButtons.get(st.id);
-          if (!ref) continue;
-          ref.btn.disabled = !info.unlocked;
-          ref.btn.classList.toggle("is-active", Boolean(info.active));
-          ref.btn.classList.toggle("is-locked", !info.unlocked);
-          if (!info.unlocked) {
-            setText(ref.badge, "KHÓA");
-            const reqLabel = stages.find((x) => x.id === st.unlockAfter)?.label || st.unlockAfter;
-            setText(ref.recLine, `Thắng ${reqLabel} để mở khóa`);
-          } else {
-            setText(ref.badge, info.active ? "ĐANG CHỌN" : info.wins > 0 ? "ĐÃ THẮNG" : "MỞ");
-            setText(
-              ref.recLine,
-              `Thắng ${info.wins} · Thua ${info.losses} · Nhanh nhất ${info.bestTurns || "-"} lượt`
-            );
+
+      if (typeof getStageInfo === "function") {
+        const infos = [];
+        const sigParts = [];
+        for (const st of stages) {
+          const info = getStageInfo(st);
+          infos.push({ st, info });
+          sigParts.push(
+            `${st.id}:${info.active ? 1 : 0}:${info.unlocked ? 1 : 0}:${info.wins}:${info.losses}:${info.bestTurns}`
+          );
+        }
+        const sig = sigParts.join("|");
+        if (sig !== lastStageSig) {
+          lastStageSig = sig;
+          for (const { st, info } of infos) {
+            const ref = stageButtons.get(st.id);
+            if (!ref) continue;
+            ref.btn.disabled = !info.unlocked;
+            ref.btn.classList.toggle("is-active", Boolean(info.active));
+            ref.btn.classList.toggle("is-locked", !info.unlocked);
+            if (!info.unlocked) {
+              setText(ref.badge, "KHÓA");
+              const reqLabel = stages.find((x) => x.id === st.unlockAfter)?.label || st.unlockAfter;
+              setText(ref.recLine, `Thắng ${reqLabel} để mở khóa`);
+            } else {
+              setText(ref.badge, info.active ? "ĐANG CHỌN" : info.wins > 0 ? "ĐÃ THẮNG" : "MỞ");
+              setText(
+                ref.recLine,
+                `Thắng ${info.wins} · Thua ${info.losses} · Nhanh nhất ${info.bestTurns || "-"} lượt`
+              );
+            }
           }
         }
       }
@@ -602,7 +745,7 @@ export function createHudLayout(
     }
   }
 
-    return Object.freeze({
+  return Object.freeze({
     elements: {
       basicBtn,
       skillBtn,
@@ -633,4 +776,4 @@ export function createHudLayout(
     isStageOpen,
     render,
   });
-}
+} 
