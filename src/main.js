@@ -338,7 +338,7 @@ function bindBattleFxEvents({
   return { syncDelta };
 }
 
-function bootStage6B() {
+function bootStage6C() {
   const roster = ROSTER;
   const stages = STAGES;
 
@@ -392,13 +392,22 @@ function bootStage6B() {
   let lastObservedSnapKey = "";
   let hud = null;
 
+  function getNextUnlockedStage() {
+    const idx = stages.findIndex((st) => st.id === activeStage.id);
+    if (idx < 0 || idx + 1 >= stages.length) return null;
+    const next = stages[idx + 1];
+    return isStageUnlocked(save, next) ? next : null;
+  }
+
   function renderHudNow(snap = engine.getSnapshot()) {
     if (!hud) return;
+    const nextStage = getNextUnlockedStage();
     hud.render(snap, {
       fps,
       logs,
       records: getStageRecord(save, activeStage.id),
       stageLabel: activeStage.label,
+      nextStageLabel: nextStage ? nextStage.label : "",
       activeMainId: activeLineup.mainDef.rosterId,
       getStageInfo,
     });
@@ -445,6 +454,33 @@ function bootStage6B() {
     return rawId;
   }
 
+  function switchStage(stageId) {
+    const target = stages.find((st) => st.id === stageId);
+    if (!target || !isStageUnlocked(save, target)) return;
+    audio.playTap("ui");
+    if (target.id === activeStage.id) {
+      hud.setStageOpen(false);
+      renderHudNow();
+      return;
+    }
+    activeStage = target;
+    save.selectedStage = target.id;
+    writeSave(save);
+    engine.setBoss(activeStage.boss);
+    lastObservedSnapKey = "";
+    hud.clearFloats();
+    hud.setStageOpen(false);
+    engine.reset();
+    fxOverlay.cancelUltCutscene();
+    renderHudNow();
+  }
+
+  function goNextStage() {
+    if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
+    const next = getNextUnlockedStage();
+    if (next) switchStage(next.id);
+  }
+
   hud = createHudLayout(hudRoot, {
     buildTag: CONFIG.build,
     supports: activeLineup.supportDefs,
@@ -455,6 +491,7 @@ function bootStage6B() {
     roster,
     stages,
     onSelectMain: switchMain,
+    onNextStage: goNextStage,
   });
 
   const { syncDelta } = bindBattleFxEvents({
@@ -490,27 +527,6 @@ function bootStage6B() {
     if (key === lastObservedSnapKey) return;
     lastObservedSnapKey = key;
     syncDelta(snap);
-  }
-
-  function switchStage(stageId) {
-    const target = stages.find((st) => st.id === stageId);
-    if (!target || !isStageUnlocked(save, target)) return;
-    audio.playTap("ui");
-    if (target.id === activeStage.id) {
-      hud.setStageOpen(false);
-      renderHudNow();
-      return;
-    }
-    activeStage = target;
-    save.selectedStage = target.id;
-    writeSave(save);
-    engine.setBoss(activeStage.boss);
-    lastObservedSnapKey = "";
-    hud.clearFloats();
-    hud.setStageOpen(false);
-    engine.reset();
-    fxOverlay.cancelUltCutscene();
-    renderHudNow();
   }
 
   bindInputHandlers(hud.elements, {
@@ -589,12 +605,6 @@ function bootStage6B() {
         let needReset = false;
         if (nextStage.id !== activeStage.id) {
           activeStage = nextStage;
-          engine.setBoss(activeStage.boss);
-          needReset = true;
-        }
-        if (nextMainId !== activeMainId) {
-          activeMainId = nextMainId;
-          activeLineup = buildLineup(activeMainId);
           engine.setLineup(activeLineup.mainDef, activeLineup.supportDefs);
           fxOverlay.setUltTheme(activeMainId);
           needReset = true;
@@ -656,7 +666,7 @@ function bootStage6B() {
 }
 
 try {
-  bootStage6B();
+  bootStage6C();
 } catch (err) {
   reportError("BOOT ERROR", err.message || String(err), err.stack || "");
 }
