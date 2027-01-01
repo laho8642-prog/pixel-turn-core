@@ -556,7 +556,7 @@ function bootStage6C() {
     ctx.translate(shake.x, shake.y);
     bgLayer.render(ctx);
     trailBuffer.render(ctx);
-    actorLayer.render(ctx, snap);
+    actorLayer.render(ctx, snap, fxOverlay.getActorMask());
     fxOverlay.render(ctx);
     ctx.restore();
 
