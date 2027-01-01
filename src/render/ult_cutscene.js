@@ -64,40 +64,38 @@ export const ULT_PRESETS = Object.freeze({
   }),
   kyogre: Object.freeze({
     id: "kyogre",
-    mode: "two_phase_tide", // Chặng 7A Vertical Slice
-    duration: 4.5,
-    hitTime: 3.15,
+    mode: "two_phase_tide", // Chặng 7A v2 Vertical Slice: Biển dâng -> Splash Wipe -> Góc ngang đối đầu -> Rơi nổ cột nước
+    duration: 5.0,
+    hitTime: 3.55,
     skipAfter: 0.55,
     phaseTimes: Object.freeze({
-      freezeEnd: 0.9,
-      snapStart: 1.65,
-      snapEnd: 1.82,
-      diveStart: 2.65,
+      wipeStart: 1.5,
+      wipeEnd: 1.72,
+      dropStart: 2.85,
     }),
     sprite: "./assets/kyogre_front.webp",
     spriteBack: "./assets/kyogre_back.webp",
-    backAnchor: "bottom", // Bám đáy + che mép cắt ngang dưới lớp sương sóng
     faceLeft: true,
     skillName: "CĂN NGUYÊN BA ĐỘNG",
     motif: "tide",
     bgIntro: "#020917",
-    bgCharge: "#04152d",
-    bgDive: "#031c3d",
-    bgImpact: "#020814",
+    bgCharge: "#03142e",
+    bgDive: "#021836",
+    bgImpact: "#020a1c",
     flashHit: "#f0f9ff",
-    flashMid: "#082f49",
-    primary: "#0ea5e9",
+    flashMid: "#075985",
+    primary: "#0284c7",
     glow: "#38bdf8",
     accent: "#e0f2fe",
     spark: "#7dd3fc",
-    primalAccent: "#fb7185", // Vạch đỏ nguyên thủy đặc trưng của Kyogre
+    primalAccent: "#fb7185",
     lineCharge: "#0369a1",
     lineDive: "#bae6fd",
     sil: "#0284c7",
-    dark: "#082f49",
+    dark: "#072540",
     flashSprite: "#f0f9ff",
     stroke: "#021024",
-    ring3: "#38bdf8",
+    ring3: "#7dd3fc",
   }),
   giratina: Object.freeze({
     id: "giratina",
@@ -133,7 +131,7 @@ export const ULT_PRESETS = Object.freeze({
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
-const easeIn = (v) => clamp01(v) ** 2.6;
+const easeIn = (v) => clamp01(v) ** 2.4;
 const lerp = (a, b, k) => a + (b - a) * k;
 const rand = (i) => (Math.sin(i * 91.7) * 43758.5453 + 100000) % 1;
 
@@ -198,78 +196,46 @@ function resolveTheme(configOrId, fallback = ULT_PRESETS.rayquaza) {
   return fallback || ULT_PRESETS.rayquaza;
 }
 
-// Tiền tính hình răng cưa viền băng & khe nứt 1 lần để giữ ổn định 60 FPS không tạo rác bộ nhớ
-function buildFrostRingPoints(segments = 36) {
-  const pts = [];
-  for (let i = 0; i < segments; i += 1) {
-    const a = (i / segments) * Math.PI * 2;
-    const jag =
-      0.86 +
-      0.16 * Math.sin(a * 5 + 0.4) +
-      0.12 * Math.sin(a * 11 + 1.9) +
-      (rand(i + 7) - 0.5) * 0.16;
-    pts.push({ cos: Math.cos(a), sin: Math.sin(a), jag });
-  }
-  return pts;
-}
-
-function buildFrostCracks(width, height, count = 16) {
-  const cracks = [];
+// Tiền tính hạt mưa & vệt bọt sóng để không tạo rác bộ nhớ trong vòng lặp 60 FPS
+function buildRainDrops(width, height, count = 42) {
+  const drops = [];
   for (let i = 0; i < count; i += 1) {
-    const edge = i % 4;
-    const frac = 0.08 + rand(i + 21) * 0.84;
-    let x = 0;
-    let y = 0;
-    let angle = 0;
-    if (edge === 0) {
-      x = frac * width;
-      y = -4;
-      angle = Math.PI * 0.5 + (rand(i + 3) - 0.5) * 0.9;
-    } else if (edge === 1) {
-      x = width + 4;
-      y = frac * height;
-      angle = Math.PI + (rand(i + 5) - 0.5) * 0.9;
-    } else if (edge === 2) {
-      x = frac * width;
-      y = height + 4;
-      angle = -Math.PI * 0.5 + (rand(i + 9) - 0.5) * 0.9;
-    } else {
-      x = -4;
-      y = frac * height;
-      angle = (rand(i + 11) - 0.5) * 0.9;
-    }
-    const segs = [];
-    let cx = x;
-    let cy = y;
-    let curA = angle;
-    for (let s = 0; s < 4; s += 1) {
-      const len = 18 + rand(i * 7 + s * 3) * 26;
-      const nx = cx + Math.cos(curA) * len;
-      const ny = cy + Math.sin(curA) * len;
-      segs.push({ x1: cx, y1: cy, x2: nx, y2: ny });
-      cx = nx;
-      cy = ny;
-      curA += (rand(i * 13 + s * 5) - 0.5) * 0.72;
-    }
-    cracks.push({ delay: rand(i + 31) * 0.4, segs });
-  }
-  return cracks;
-}
-
-function buildShatterShards(width, height, count = 14) {
-  const shards = [];
-  for (let i = 0; i < count; i += 1) {
-    const a = (i / count) * Math.PI * 2 + (rand(i + 51) - 0.5) * 0.35;
-    shards.push({
-      cos: Math.cos(a),
-      sin: Math.sin(a),
-      dist: 40 + rand(i + 61) * (Math.max(width, height) * 0.55),
-      size: 10 + rand(i + 71) * 18,
-      spin: (rand(i + 81) - 0.5) * 5,
-      angle: rand(i + 91) * Math.PI,
+    drops.push({
+      x: rand(i + 5) * (width + 80),
+      y: rand(i + 17) * height,
+      speed: 240 + rand(i + 29) * 190,
+      len: 10 + rand(i + 41) * 12,
+      bright: i % 4 === 0,
     });
   }
-  return shards;
+  return drops;
+}
+
+function buildFoamNodes(count = 20) {
+  const nodes = [];
+  for (let i = 0; i < count; i += 1) {
+    nodes.push({
+      frac: rand(i + 61),
+      bobOffset: rand(i + 73) * Math.PI * 2,
+      lift: 2 + rand(i + 83) * 10,
+      size: i % 3 === 0 ? 3 : 2,
+    });
+  }
+  return nodes;
+}
+
+function buildSplashDrops(count = 36) {
+  const drops = [];
+  for (let i = 0; i < count; i += 1) {
+    const spread = (rand(i + 101) - 0.5) * 1.45;
+    drops.push({
+      vx: Math.sin(spread) * (75 + rand(i + 113) * 145),
+      vy: -(95 + rand(i + 127) * 155),
+      size: i % 3 === 0 ? 4 : i % 2 === 0 ? 3 : 2,
+      tint: i % 3 === 0 ? "accent" : i % 2 === 0 ? "glow" : "spark",
+    });
+  }
+  return drops;
 }
 
 export function createUltCutscene({ width, height, target, onImpact, theme: initialTheme }) {
@@ -277,31 +243,45 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
   let damage = 0;
   let hitFired = false;
   let theme = resolveTheme(initialTheme, ULT_PRESETS.rayquaza);
+  let bossVisual = { sprite: null, color: "#94a3b8" };
 
-  // Tải trước cả mặt trước lẫn mặt sau của cả 4 Pokémon để đổi Main xong bấm Nộ hiện ngay
+  // Tải trước cả mặt trước lẫn mặt sau của cả 4 Pokémon
   for (const preset of Object.values(ULT_PRESETS)) {
     if (preset.sprite) getSpriteEntry(preset.sprite);
     if (preset.spriteBack) getSpriteEntry(preset.spriteBack);
   }
 
   const unit = Math.min(width / 480, height / 270) || 1;
-  const frostRing = buildFrostRingPoints(36);
-  const frostCracks = buildFrostCracks(width, height, 16);
-  const shatterShards = buildShatterShards(width, height, 14);
+  const rainDrops = buildRainDrops(width, height, 42);
+  const foamNodes = buildFoamNodes(20);
+  const splashDrops = buildSplashDrops(36);
 
   const getTarget = () => ({
-    x: target?.x ?? width * 0.74,
-    y: target?.y ?? height * 0.56,
+    x: target?.x ?? width * 0.67,
+    y: target?.y ?? height * 0.39,
   });
+  // Chân Boss thực trên sân đấu khớp homeY = 138 trong actor_layer.js
+  const getBossFeetY = () => Math.round(getTarget().y + 34 * unit);
   const shouldFlip = (dir) => (dir > 0 ? Boolean(theme.faceLeft) : !theme.faceLeft);
 
-  // Chạm màn đấu để tua nhanh an toàn (không mất sát thương, bỏ qua qua đúng khung lao / nổ)
+  // Chạm màn đấu để tua nhanh an toàn (không mất sát thương, không trừ lặp)
   window.addEventListener(
     "pointerdown",
     (e) => {
       if (time < 0 || e?.target?.tagName !== "CANVAS") return;
       const skipAfter = theme.skipAfter ?? 0.5;
       if (time < skipAfter) return;
+      if (theme.mode === "two_phase_tide") {
+        const pt = theme.phaseTimes;
+        if (time < pt.wipeEnd) {
+          time = pt.wipeEnd;
+        } else if (time < theme.hitTime) {
+          time = theme.hitTime;
+        } else if (time >= theme.hitTime + 0.35 && time < theme.duration) {
+          time = theme.duration;
+        }
+        return;
+      }
       const diveStart = theme.phaseTimes?.diveStart ?? theme.hitTime - 0.5;
       if (time < diveStart) {
         time = diveStart;
@@ -408,20 +388,6 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
         ctx.lineTo(Math.cos(a) * radius * 1.12, Math.sin(a) * radius * 1.12);
         ctx.stroke();
       }
-    } else if (theme.motif === "tide") {
-      circle(ctx, 0, 0, radius, theme.glow, true, 2.2 * unit);
-      circle(ctx, 0, 0, radius * 0.78, theme.accent, true, 1.5 * unit);
-      circle(ctx, 0, 0, radius * 0.54, theme.primary, true, 1.5 * unit);
-      for (let i = 0; i < 8; i += 1) {
-        const a = (i / 8) * Math.PI * 2;
-        circle(
-          ctx,
-          Math.cos(a) * radius * 0.9,
-          Math.sin(a) * radius * 0.9,
-          3.2 * unit,
-          i % 2 === 0 ? theme.accent : theme.primalAccent || theme.glow
-        );
-      }
     } else if (theme.motif === "rift") {
       ctx.strokeStyle = theme.glow;
       ctx.lineWidth = 2 * unit;
@@ -469,12 +435,13 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
       spriteUrl = theme.sprite,
       maxW = width * 0.48,
       anchor = "center",
+      fallbackColor = theme.glow,
     } = opts;
     if (alpha <= 0.01) return;
     ctx.save();
     ctx.globalAlpha = clamp01(alpha);
     ctx.translate(Math.round(x), Math.round(y));
-    // Xoay TRƯỚC khi lật ngang để góc nghiêng lao tới khớp hướng nhìn khi flip ảnh
+    // Xoay TRƯỚC khi lật ngang để góc nghiêng luôn đúng hướng khi lật ảnh
     if (rot) ctx.rotate(rot);
     if (flipX) ctx.scale(-1, 1);
 
@@ -493,8 +460,8 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     } else {
       const r = targetH * 0.24;
       const oy = anchor === "bottom" ? -r * 1.4 : 0;
-      circle(ctx, 0, oy, r * 1.45, hexToRgba(theme.primary, 0.3));
-      circle(ctx, 0, oy, r, theme.glow);
+      circle(ctx, 0, oy, r * 1.45, hexToRgba(fallbackColor, 0.3));
+      circle(ctx, 0, oy, r, fallbackColor);
       circle(ctx, 0, oy, r * 0.48, theme.accent);
     }
     ctx.restore();
@@ -540,318 +507,514 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     ctx.fillText(theme.skillName, tx, ty, maxW);
   }
 
-  // ==================== KYOGRE VERTICAL SLICE (2 PHASE) ====================
+  // ==================== KYOGRE V2 (5 NHỊP, THUẦN BIỂN DÂNG & MƯA GIÔNG) ====================
 
-  // Mặt nạ băng lan hữu cơ từ 4 rìa vào giữa (evenodd), giữ nền mờ ở trung tâm
-  function drawFrostEdgeMask(ctx, progress, alpha = 1) {
-    const k = clamp01(progress);
-    if (k <= 0.01 || alpha <= 0.01) return;
-
-    const cx = width * 0.5;
-    const cy = height * 0.47;
-    const holeRx = lerp(width * 0.85, width * 0.28, ease(k));
-    const holeRy = lerp(height * 0.92, height * 0.3, ease(k));
-
-    ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-
-    // 1. Khung băng sẫm bò dần từ 4 cạnh vào tâm, chừa cửa sổ mờ thấy sân đấu
-    ctx.fillStyle = hexToRgba(theme.bgDive, 0.78);
-    ctx.beginPath();
-    ctx.rect(-24, -24, width + 48, height + 48);
-    for (let i = 0; i < frostRing.length; i += 1) {
-      const pt = frostRing[i];
-      const wobble = 1 + 0.03 * Math.sin(time * 2.5 + i * 0.9);
-      const px = cx + pt.cos * holeRx * pt.jag * wobble;
-      const py = cy + pt.sin * holeRy * pt.jag * wobble;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill("evenodd");
-
-    // 2. Viền răng băng trắng-xanh bám ngay mép đang ăn lan
-    ctx.beginPath();
-    for (let i = 0; i < frostRing.length; i += 1) {
-      const pt = frostRing[i];
-      const wobble = 1 + 0.03 * Math.sin(time * 2.5 + i * 0.9);
-      const px = cx + pt.cos * holeRx * pt.jag * wobble;
-      const py = cy + pt.sin * holeRy * pt.jag * wobble;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.strokeStyle = hexToRgba(theme.glow, 0.72);
-    ctx.lineWidth = 6 * unit;
-    ctx.stroke();
-    ctx.strokeStyle = hexToRgba(theme.accent, 0.9);
-    ctx.lineWidth = 2 * unit;
-    ctx.stroke();
-
-    // 3. Các vết nứt băng mảnh mọc từ rìa vào (Residual Cracks)
-    for (let i = 0; i < frostCracks.length; i += 1) {
-      const crack = frostCracks[i];
-      const grow = clamp01((k - crack.delay) / 0.55);
-      if (grow <= 0) continue;
-      const maxSeg = crack.segs.length * grow;
-      ctx.strokeStyle =
-        i % 3 === 0 ? hexToRgba(theme.accent, 0.75) : hexToRgba(theme.glow, 0.52);
-      ctx.lineWidth = (i % 4 === 0 ? 1.8 : 1.1) * unit;
-      ctx.beginPath();
-      for (let s = 0; s < crack.segs.length; s += 1) {
-        if (s >= maxSeg) break;
-        const seg = crack.segs[s];
-        const frac = Math.min(1, maxSeg - s);
-        ctx.moveTo(seg.x1, seg.y1);
-        ctx.lineTo(lerp(seg.x1, seg.x2, frac), lerp(seg.y1, seg.y2, frac));
-      }
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  // Lớp sương & bọt sóng cuộn ngang che kín mép cắt ngang đáy sprite kyogre_back.webp
-  function drawFoamCrest(ctx, baseY, surgeAmt, alpha = 1) {
+  // Bầu trời giông tối ở nửa trên (không phủ đục xuống mặt nước)
+  function drawStormSky(ctx, maxY, alpha = 0.78, lightning = 0) {
     if (alpha <= 0.01) return;
     ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
+    const grad = ctx.createLinearGradient(0, 0, 0, Math.max(20, maxY + 36 * unit));
+    grad.addColorStop(0, hexToRgba("#020817", alpha));
+    grad.addColorStop(0.65, hexToRgba("#061936", alpha * 0.82));
+    grad.addColorStop(1, hexToRgba("#082f49", alpha * 0.25));
+    ctx.fillStyle = grad;
+    ctx.fillRect(-24, -24, width + 48, maxY + 60 * unit);
 
-    const drawWaveBand = (offsetY, amp, freq, phase, color) => {
-      ctx.fillStyle = color;
+    // Dải mây bão cuộn mờ sát đỉnh màn
+    ctx.fillStyle = hexToRgba("#010510", alpha * 0.6);
+    for (let i = 0; i < 6; i += 1) {
+      const cx = ((i * 112 + time * (10 + (i % 3) * 4)) % (width + 180)) - 90;
+      const cy = 12 * unit + (i % 2) * 14 * unit;
       ctx.beginPath();
-      ctx.moveTo(-24, height + 28);
-      for (let x = -24; x <= width + 32; x += 12) {
-        const y =
-          baseY +
-          offsetY -
-          Math.sin(x * freq + phase) * amp -
-          Math.cos(x * freq * 1.9 - phase * 1.3) * (amp * 0.45);
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(width + 32, height + 28);
-      ctx.closePath();
+      ctx.ellipse(cx, cy, 76 * unit, 22 * unit, 0, 0, Math.PI * 2);
       ctx.fill();
-    };
-
-    const p = time * (2.6 + surgeAmt * 2.4);
-    drawWaveBand(-6 * unit, (5 + surgeAmt * 4) * unit, 0.022, p, hexToRgba(theme.dark, 0.92));
-    drawWaveBand(0, (6 + surgeAmt * 5) * unit, 0.028, -p * 1.15, hexToRgba(theme.primary, 0.88));
-    drawWaveBand(7 * unit, (4 + surgeAmt * 3) * unit, 0.036, p * 1.4, hexToRgba(theme.glow, 0.92));
-
-    // Các hạt bọt trắng nảy dọc đỉnh sóng
-    ctx.fillStyle = theme.accent;
-    for (let i = 0; i < 18; i += 1) {
-      const fx = ((i * 31 + time * 92) % (width + 40)) - 20;
-      const fy =
-        baseY +
-        Math.sin(fx * 0.028 - p * 1.15) * (6 * unit) -
-        rand(i + 5) * (10 + surgeAmt * 8) * unit;
-      const sz = (i % 3 === 0 ? 3 : 2) * unit;
-      ctx.fillRect(Math.round(fx), Math.round(fy), sz, sz);
     }
 
+    if (lightning > 0.02) {
+      ctx.fillStyle = hexToRgba(theme.accent, lightning * 0.3);
+      ctx.fillRect(-24, -24, width + 48, maxY + 24);
+    }
     ctx.restore();
   }
 
-  // Phase 1 (0 -> 1.65s): Đóng băng lan rìa + phóng to kyogre_back.webp từ đúng vị trí sân đấu
-  function kyogrePhase1(ctx, freezeEnd, snapStart) {
-    const freezeP = clamp01(time / freezeEnd);
-    const chargeP = time > freezeEnd ? clamp01((time - freezeEnd) / (snapStart - freezeEnd)) : 0;
+  // Tia mưa chéo rơi gọn ở vùng bầu trời phía trên mặt nước
+  function drawRain(ctx, bottomY, alpha = 0.65) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.lineWidth = 1.2 * unit;
+    for (let i = 0; i < rainDrops.length; i += 1) {
+      const d = rainDrops[i];
+      const y = (d.y + time * d.speed) % Math.max(40, bottomY + 30);
+      const x = ((d.x - time * d.speed * 0.22) % (width + 80) + (width + 80)) % (width + 80) - 40;
+      ctx.strokeStyle = d.bright
+        ? hexToRgba(theme.accent, alpha * 0.55)
+        : hexToRgba(theme.glow, alpha * 0.32);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - d.len * 0.22, y + d.len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-    // Giữ sân đấu mờ xuyên thấu thay vì đen đặc
-    fill(ctx, theme.bgIntro, lerp(0.08, 0.56, ease(freezeP)) + chargeP * 0.16);
-    drawFrostEdgeMask(ctx, lerp(0.06, 0.94, freezeP) + chargeP * 0.08, 1);
+  // Tầng sóng sin nước biển + viền bọt trắng sắc nét (không vết nứt, không góc băng)
+  function drawWaveLayer(ctx, surfaceY, amp, freq, phase, color, foamColor, alpha = 1) {
+    if (alpha <= 0.01 || surfaceY > height + 36) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.beginPath();
+    ctx.moveTo(-24, height + 36);
+    for (let x = -24; x <= width + 32; x += 16) {
+      const y =
+        surfaceY -
+        Math.sin(x * freq + phase) * amp -
+        Math.cos(x * freq * 1.8 - phase * 1.25) * (amp * 0.38);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width + 32, height + 36);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
 
-    // Điểm sáng hội tụ sau lưng khi bước vào đoạn gồng
-    const kx = lerp(154 * unit, width * 0.37, ease(freezeP));
-    const kBottom = lerp(190 * unit, height - 2 * unit, ease(freezeP));
-    const shake = chargeP > 0.15 ? (rand(Math.floor(time * 52)) - 0.5) * 5 * chargeP * unit : 0;
-    const targetH = lerp(64 * unit, 168 * unit, ease(freezeP)) + chargeP * 14 * unit;
-    const maxW = lerp(104 * unit, width * 0.68, ease(freezeP));
+    if (foamColor) {
+      ctx.beginPath();
+      for (let x = -24; x <= width + 32; x += 16) {
+        const y =
+          surfaceY -
+          Math.sin(x * freq + phase) * amp -
+          Math.cos(x * freq * 1.8 - phase * 1.25) * (amp * 0.38);
+        if (x === -24) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = foamColor;
+      ctx.lineWidth = 2 * unit;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-    if (chargeP > 0) {
+  function drawFoamSprinkles(ctx, surfaceY, amp, alpha = 0.85, speed = 78) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.fillStyle = hexToRgba(theme.accent, alpha);
+    for (let i = 0; i < foamNodes.length; i += 1) {
+      const n = foamNodes[i];
+      const x = ((n.frac * (width + 40) + time * speed) % (width + 40)) - 20;
+      const y =
+        surfaceY -
+        Math.sin(x * 0.025 + time * 2.8 + n.bobOffset) * amp -
+        n.lift * unit * 0.55;
+      ctx.fillRect(Math.round(x), Math.round(y), n.size * unit, n.size * unit);
+    }
+    ctx.restore();
+  }
+
+  function drawEnergyOrb(ctx, x, y, r, pulse) {
+    if (r <= 0.5) return;
+    circle(ctx, x, y, r * (1.85 + pulse * 0.35), hexToRgba(theme.primary, 0.36));
+    circle(ctx, x, y, r * (1.28 + pulse * 0.16), hexToRgba(theme.glow, 0.7));
+    circle(ctx, x, y, r * 0.72, theme.accent);
+    circle(ctx, x, y, r * 0.42, "#ffffff");
+  }
+
+  // Nhịp 1 (0 -> 1.50s): Nước biển dâng ngập nửa dưới sân đấu (chân Boss mờ trong nước) + kyogre_back.webp
+  function kyogreBeat1Flood(ctx, p) {
+    const rise = ease(clamp01(p * 1.45));
+    const charge = clamp01((p - 0.3) / 0.7);
+    const lightning =
+      (p > 0.33 && p < 0.39) || (p > 0.74 && p < 0.8) ? 0.85 : 0;
+
+    // Nửa trên: trời giông bão + mưa rơi chéo (đủ mờ để thấy phần trên Boss thật)
+    const waterY = lerp(height + 16 * unit, 124 * unit, rise);
+    drawStormSky(ctx, waterY, lerp(0.18, 0.72, rise), lightning);
+    drawRain(ctx, waterY + 12 * unit, lerp(0.25, 0.68, rise));
+
+    // Nửa dưới: sóng biển cuộn từ đáy & 2 bên ngập chân Boss (boss.homeY = 138)
+    const s = time * 2.9;
+    drawWaveLayer(
+      ctx,
+      waterY - 4 * unit,
+      (4 + charge * 3) * unit,
+      0.022,
+      s,
+      hexToRgba("#03244a", 0.52 + rise * 0.18),
+      hexToRgba(theme.glow, 0.65),
+      1
+    );
+    drawWaveLayer(
+      ctx,
+      waterY + 10 * unit,
+      (5 + charge * 4) * unit,
+      0.029,
+      -s * 1.25,
+      hexToRgba("#043866", 0.62 + rise * 0.2),
+      hexToRgba(theme.accent, 0.55),
+      1
+    );
+
+    // Đáy 2 bên vồng sóng nhẹ tạo cảm giác biển tràn vào khung
+    ctx.save();
+    ctx.fillStyle = hexToRgba("#021d3b", 0.32 * rise);
+    ctx.beginPath();
+    ctx.ellipse(-18 * unit, height - 38 * unit, 108 * unit, 68 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(width + 18 * unit, height - 38 * unit, 108 * unit, 68 * unit, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Hào quang + vòng đỏ nguyên thủy mờ sau lưng Kyogre khi bắt đầu gồng
+    const kx = lerp(154 * unit, width * 0.38, rise);
+    const kBottom = lerp(190 * unit, height + 2 * unit, rise);
+    const shake = charge > 0.2 ? (rand(Math.floor(time * 50)) - 0.5) * 4 * charge * unit : 0;
+    const kH = lerp(66 * unit, 174 * unit, rise) + charge * 10 * unit;
+    const kMaxW = lerp(104 * unit, width * 0.68, rise);
+
+    if (charge > 0.05) {
       const auraX = kx;
-      const auraY = kBottom - 70 * unit;
-      const glow = ctx.createRadialGradient(auraX, auraY, 6, auraX, auraY, 150 * unit);
-      glow.addColorStop(0, hexToRgba(theme.accent, 0.32 * chargeP));
-      glow.addColorStop(0.45, hexToRgba(theme.primary, 0.36 * chargeP));
-      glow.addColorStop(1, hexToRgba(theme.bgIntro, 0));
-      ctx.fillStyle = glow;
+      const auraY = kBottom - 76 * unit;
+      const g = ctx.createRadialGradient(auraX, auraY, 6, auraX, auraY, 150 * unit);
+      g.addColorStop(0, hexToRgba(theme.accent, 0.28 * charge));
+      g.addColorStop(0.5, hexToRgba(theme.primary, 0.3 * charge));
+      g.addColorStop(1, hexToRgba(theme.bgIntro, 0));
+      ctx.fillStyle = g;
       ctx.fillRect(-24, -24, width + 48, height + 48);
 
-      // Các đường năng lượng đỏ nguyên thủy đặc trưng Kyogre + giọt nước hút vào lưng
-      ctx.strokeStyle = hexToRgba(theme.primalAccent || theme.spark, 0.6 * chargeP);
-      ctx.lineWidth = 2 * unit;
-      for (let i = 0; i < 2; i += 1) {
-        const q = (chargeP * 1.8 + i * 0.5) % 1;
-        circle(ctx, auraX, auraY, (1 - q) * 105 * unit, hexToRgba(theme.primalAccent || theme.spark, 0.55 * q), true, 1.8 * unit);
-      }
+      const q = (charge * 1.9) % 1;
+      circle(
+        ctx,
+        auraX,
+        auraY,
+        (1 - q) * 105 * unit,
+        hexToRgba(theme.primalAccent || theme.spark, 0.48 * q),
+        true,
+        1.8 * unit
+      );
+    }
 
-      ctx.fillStyle = theme.accent;
-      for (let i = 0; i < 26; i += 1) {
-        const q = (chargeP * 1.7 + rand(i)) % 1;
-        const a = rand(i + 17) * Math.PI * 2 + (1 - q) * 3.0;
-        const r = (1 - q) * 145 * unit;
-        ctx.fillRect(
-          Math.round(auraX + Math.cos(a) * r),
-          Math.round(auraY + Math.sin(a) * r),
-          (i % 4 === 0 ? 3.5 : 2.5) * unit,
-          (i % 4 === 0 ? 3.5 : 2.5) * unit
-        );
+    // Vẽ kyogre_back.webp neo đáy + che mép cắt ngang hoàn toàn bằng dải sóng tiền cảnh
+    drawUnit(ctx, kx + shake, kBottom + shake * 0.4, kH, {
+      spriteUrl: theme.spriteBack || theme.sprite,
+      maxW: kMaxW,
+      anchor: "bottom",
+      flipX: false,
+      mode: charge > 0.88 ? "flash" : "normal",
+    });
+
+    // 3 quả cầu nước sáng nổi quanh lưng Kyogre (theo đúng nhịp 00:05 video mẫu)
+    if (charge > 0.08) {
+      const orbGrow = ease(clamp01((charge - 0.08) / 0.35));
+      const pull = clamp01((charge - 0.72) / 0.28);
+      const offsets = [
+        { ox: -54 * unit, oy: -102 * unit },
+        { ox: 0, oy: -132 * unit },
+        { ox: 54 * unit, oy: -102 * unit },
+      ];
+      for (let i = 0; i < offsets.length; i += 1) {
+        const pulse = Math.sin(time * 9 + i * 2.1) * 0.5 + 0.5;
+        const ox = lerp(offsets[i].ox, offsets[i].ox * 0.55, pull);
+        const oy = lerp(offsets[i].oy, -90 * unit, pull) + Math.sin(time * 5 + i) * 3 * unit;
+        drawEnergyOrb(ctx, kx + ox, kBottom + oy, (7.5 + pulse * 1.5) * orbGrow * unit, pulse);
       }
     }
 
-    // Vẽ kyogre_back.webp bám đáy, giấu mép cắt cụt vào dải bọt sóng phía trước
-    drawUnit(ctx, kx + shake, kBottom + shake * 0.4, targetH, {
-      spriteUrl: theme.spriteBack || theme.sprite,
-      maxW,
-      anchor: "bottom",
-      flipX: false,
-      mode: chargeP > 0.86 ? "flash" : "normal",
-    });
+    // Dải sóng dày phía trước giấu trọn đường cắt cụt đáy của kyogre_back.webp
+    const crestY = lerp(height + 16 * unit, height - 24 * unit, rise);
+    drawWaveLayer(
+      ctx,
+      crestY - 4 * unit,
+      (5 + charge * 3) * unit,
+      0.025,
+      s * 1.15,
+      hexToRgba("#052f59", 0.94),
+      hexToRgba(theme.glow, 0.9),
+      1
+    );
+    drawWaveLayer(
+      ctx,
+      crestY + 8 * unit,
+      (4 + charge * 2.5) * unit,
+      0.036,
+      -s * 1.5,
+      hexToRgba("#074d82", 0.96),
+      hexToRgba(theme.accent, 0.92),
+      1
+    );
+    drawFoamSprinkles(ctx, crestY, 5 * unit, 0.85 * rise, 92);
 
-    const crestY = lerp(height + 16 * unit, height - 22 * unit, ease(freezeP));
-    drawFoamCrest(ctx, crestY, chargeP, ease(freezeP * 1.3));
-
-    if (chargeP > 0.04) {
-      drawSkillBanner(ctx, ease(clamp01(chargeP * 2.8)));
+    if (charge > 0.04) {
+      drawSkillBanner(ctx, ease(clamp01(charge * 3.0)));
     }
   }
 
-  // Khoảnh khắc chớp đảo góc (1.65s -> 1.82s): kính băng vỡ + chém chéo nước che phép đổi _back -> _front
-  function kyogreSnapCut(ctx, p) {
-    if (p < 0.48) {
-      fill(ctx, theme.flashHit, 0.94);
-      flare(ctx, width * 0.45, height * 0.5, width * 0.95, height * 0.24, 14 * unit, theme.glow);
-    } else {
-      const k = (p - 0.48) / 0.52;
-      fill(ctx, theme.bgDive, lerp(0.9, 0.72, k));
+  // Nhịp 2 (1.50 -> 1.72s): Màn sóng bọt quét ngang che trọn cú cắt đổi góc _back -> góc ngang
+  function kyogreBeat2SplashWipe(ctx, p) {
+    let leftX = -40;
+    let rightX = width + 60;
+    if (p < 0.45) {
+      rightX = lerp(-40, width + 60, ease(p / 0.45));
+    } else if (p > 0.55) {
+      leftX = lerp(-40, width + 60, ease((p - 0.55) / 0.45));
+    }
+
+    ctx.save();
+    const grad = ctx.createLinearGradient(leftX, 0, Math.max(leftX + 10, rightX), 0);
+    grad.addColorStop(0, "#03244a");
+    grad.addColorStop(0.5, "#0284c7");
+    grad.addColorStop(0.88, "#38bdf8");
+    grad.addColorStop(1, "#e0f2fe");
+    ctx.fillStyle = grad;
+    ctx.fillRect(leftX, -24, Math.max(0, rightX - leftX), height + 48);
+
+    // Mép sóng bọt răng cưa ở đầu tường nước
+    const edgeX = p < 0.45 ? rightX : leftX;
+    ctx.fillStyle = theme.accent;
+    for (let y = -16; y < height + 24; y += 16) {
+      const wobble = Math.sin(y * 0.09 + time * 26) * 14 * unit;
+      ctx.beginPath();
+      ctx.arc(edgeX + wobble, y, (10 + (y % 3) * 4) * unit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (p >= 0.44 && p <= 0.56) {
+      fill(ctx, theme.accent, 0.36);
+    }
+    ctx.restore();
+  }
+
+  // Nhịp 3 (1.72 -> 2.85s): Góc ngang đối mặt (Kyogre trái <-> Boss thật phải)
+  function kyogreBeat3SideShot(ctx, p) {
+    const seaY = 178 * unit;
+    const kxBase = 114 * unit;
+    const kyBase = 152 * unit;
+    const mouthX = 162 * unit;
+    const mouthY = 148 * unit;
+    const bxBase = 366 * unit;
+    const bossFeetY = seaY + 12 * unit;
+
+    const chargeEnd = 0.36;
+    const hitPoint = 0.7;
+
+    // 1. Nền biển bão tối kín (không lộ sân đấu cũ phía sau)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, seaY);
+    skyGrad.addColorStop(0, "#020714");
+    skyGrad.addColorStop(1, "#07284a");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(-24, -24, width + 48, seaY + 30);
+
+    // Đường tốc độ mờ ngang tạo lực đẩy
+    if (p >= chargeEnd && p <= hitPoint + 0.08) {
+      speedLines(ctx, 0, hexToRgba(theme.glow, 0.25), 34, 1180);
+    }
+    drawRain(ctx, seaY, 0.5);
+
+    // Sóng nền sau lưng 2 Pokémon
+    const s = time * 3.8;
+    drawWaveLayer(ctx, seaY - 6 * unit, 4 * unit, 0.025, s, "#04294f", hexToRgba(theme.glow, 0.55), 1);
+
+    // 2. Kyogre mặt trước quay phải (flipX: true)
+    const pullBack = p < chargeEnd ? ease(p / chargeEnd) * 14 * unit : Math.max(0, 1 - (p - chargeEnd) * 5) * 14 * unit;
+    const kyogreX = kxBase - pullBack;
+    const kyogreY = kyBase + Math.sin(time * 5.2) * 3 * unit;
+    drawUnit(ctx, kyogreX, kyogreY, 102 * unit, {
+      spriteUrl: theme.sprite,
+      maxW: 158 * unit,
+      flipX: shouldFlip(1),
+      rot: p < chargeEnd ? -0.05 : 0.04,
+      mode: p > chargeEnd - 0.06 && p < chargeEnd + 0.05 ? "flash" : "normal",
+    });
+
+    // 3. Boss thật ở bên phải (lấy động từ snap.boss.sprite)
+    let bx = bxBase;
+    let by = bossFeetY;
+    let bRot = 0;
+    let bMode = "normal";
+    let bAlpha = 1;
+
+    if (p >= hitPoint) {
+      const hp = (p - hitPoint) / (1 - hitPoint);
+      const launch = easeIn(hp * 1.15);
+      bx = lerp(bxBase, width + 64 * unit, launch);
+      by = lerp(bossFeetY, -34 * unit, ease(hp));
+      bRot = hp * 0.92;
+      bMode = hp < 0.24 ? "flash" : "normal";
+      bAlpha = 1 - clamp01((hp - 0.72) / 0.28);
+    }
+
+    drawUnit(ctx, bx, by, 86 * unit, {
+      spriteUrl: bossVisual.sprite,
+      maxW: 96 * unit,
+      anchor: "bottom",
+      flipX: false,
+      rot: bRot,
+      alpha: bAlpha,
+      mode: bMode,
+      fallbackColor: bossVisual.color,
+    });
+
+    // 4. Sóng tiền cảnh ngập qua bụng dưới Kyogre & chân Boss
+    drawWaveLayer(ctx, seaY + 6 * unit, 5 * unit, 0.032, -s * 1.35, hexToRgba("#03325e", 0.92), hexToRgba(theme.accent, 0.78), 1);
+
+    // 5. Ba quả cầu nước hợp nhất -> bắn đạn Cầu-Sóng Lưỡi Liềm đẩy ngang
+    if (p < chargeEnd) {
+      const k = ease(p / chargeEnd);
+      const offsets = [
+        { x: -34 * unit, y: -38 * unit },
+        { x: 10 * unit, y: -50 * unit },
+        { x: -16 * unit, y: 26 * unit },
+      ];
+      for (let i = 0; i < 3; i += 1) {
+        const ox = lerp(kyogreX + offsets[i].x, mouthX, k);
+        const oy = lerp(kyogreY + offsets[i].y, mouthY, k);
+        drawEnergyOrb(ctx, ox, oy, lerp(6.5, 9, k) * unit, 0.5 + 0.5 * Math.sin(time * 14 + i));
+      }
+      if (k > 0.72) {
+        const coreK = (k - 0.72) / 0.28;
+        circle(ctx, mouthX, mouthY, coreK * 22 * unit, hexToRgba(theme.glow, 0.45));
+      }
+    } else if (p < hitPoint) {
+      const tp = easeIn((p - chargeEnd) / (hitPoint - chargeEnd));
+      const px = lerp(mouthX, bxBase - 22 * unit, tp);
+      const py = mouthY + 2 * unit;
+
+      // Đuôi tia nước nối từ miệng Kyogre tới đầu đạn
+      const tailX = Math.max(mouthX - 8 * unit, px - 145 * unit);
+      const beamGrad = ctx.createLinearGradient(tailX, py, px, py);
+      beamGrad.addColorStop(0, hexToRgba(theme.primary, 0));
+      beamGrad.addColorStop(0.65, hexToRgba(theme.glow, 0.68));
+      beamGrad.addColorStop(1, hexToRgba(theme.accent, 0.94));
       ctx.save();
-      ctx.translate(width * 0.5, height * 0.5);
-      for (let i = 0; i < shatterShards.length; i += 1) {
-        const s = shatterShards[i];
-        const px = s.cos * s.dist * k;
-        const py = s.sin * s.dist * k;
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(s.angle + s.spin * k);
-        ctx.globalAlpha = 1 - k;
-        ctx.fillStyle = i % 2 === 0 ? theme.accent : theme.glow;
-        ctx.beginPath();
-        ctx.moveTo(0, -s.size * 0.6);
-        ctx.lineTo(s.size * 0.55, s.size * 0.2);
-        ctx.lineTo(-s.size * 0.35, s.size * 0.55);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(tailX, py - 9 * unit, Math.max(4, px - tailX), 18 * unit);
+
+      // Lõi cầu năng lượng trắng-xanh (Origin Pulse)
+      drawEnergyOrb(ctx, px, py, 12.5 * unit, 0.7);
+
+      // Vòm sóng lưỡi liềm bọc trước đầu đạn
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 5 * unit;
+      ctx.beginPath();
+      ctx.arc(px - 8 * unit, py, 26 * unit, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+
+      ctx.strokeStyle = theme.glow;
+      ctx.lineWidth = 9 * unit;
+      ctx.beginPath();
+      ctx.arc(px - 15 * unit, py, 30 * unit, -Math.PI * 0.36, Math.PI * 0.36);
+      ctx.stroke();
+
+      // Bọt nước văng dọc mặt biển ngay dưới đường bay của đạn
+      ctx.fillStyle = theme.accent;
+      for (let i = 0; i < 6; i += 1) {
+        const sx = px - i * 16 * unit;
+        const sy = seaY - (4 + (i % 3) * 5) * unit;
+        if (sx >= mouthX - 10 * unit) {
+          ctx.fillRect(Math.round(sx), Math.round(sy), 4 * unit, 3 * unit);
+        }
+      }
+      ctx.restore();
+    } else {
+      // Vụ nổ chớp trắng & vòng sóng hất văng Boss lên trời
+      const hp = (p - hitPoint) / (1 - hitPoint);
+      if (hp < 0.22) {
+        fill(ctx, theme.accent, (1 - hp / 0.22) * 0.42);
+      }
+      ctx.save();
+      const ringR = (18 + ease(hp) * 105) * unit;
+      ctx.strokeStyle = hexToRgba(theme.accent, (1 - hp) * 0.92);
+      ctx.lineWidth = Math.max(1, (1 - hp) * 5 * unit);
+      ctx.beginPath();
+      ctx.ellipse(bxBase - 8 * unit, mouthY, ringR * 0.55, ringR, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Hạt bọt nước bắn chéo lên góc phải theo quỹ đạo hất văng
+      ctx.fillStyle = hexToRgba(theme.accent, 1 - hp);
+      for (let i = 0; i < 14; i += 1) {
+        const fx = bxBase + (rand(i + 2) * 110 + 18) * ease(hp) * unit;
+        const fy = mouthY - (rand(i + 15) * 125 + 8) * ease(hp) * unit;
+        ctx.fillRect(Math.round(fx), Math.round(fy), 3.5 * unit, 3.5 * unit);
       }
       ctx.restore();
     }
-  }
 
-  // Phase 2A (1.82 -> 2.65s): Lộ kyogre_front.webp quay phải + tường sóng cuộn + nhịp nín thở lấy đà
-  function kyogreFrontShot(ctx, p) {
-    const t = getTarget();
-    const dir = t.x >= width * 0.5 ? 1 : -1;
-    const baseX = width * 0.36;
-    const baseY = height * 0.5;
-    const anticipation = p > 0.74 ? (p - 0.74) / 0.26 : 0;
-
-    fill(ctx, theme.bgDive, 0.84);
-    speedLines(ctx, dir > 0 ? -0.05 : Math.PI + 0.05, theme.lineCharge, 44, 980);
-    drawFrostEdgeMask(ctx, 0.82 - p * 0.14, 0.75);
-
-    drawMotif(ctx, baseX, baseY, height * lerp(0.28, 0.44, ease(p * 1.4)), p * 1.6, 0.58);
-
-    // Đợt sóng dâng cao phía sau Kyogre
-    drawFoamCrest(ctx, lerp(height - 10 * unit, height - 48 * unit, ease(p)), 0.75 + anticipation * 0.5, 0.72);
-
-    const x = lerp(width * 0.2, baseX, ease(p * 1.8)) - anticipation * 18 * dir * unit;
-    const y = baseY + Math.sin(p * 14) * 2.5 * unit;
-    const h = height * lerp(0.58, 0.74, ease(p * 1.3));
-
-    drawUnit(ctx, x, y, h, {
-      spriteUrl: theme.sprite,
-      flipX: shouldFlip(dir),
-      rot: -0.08 * dir * anticipation,
-      mode: anticipation > 0.55 ? "flash" : "normal",
-    });
-
-    // Tụ mũi giáo nước trước trán đúng nhịp nín thở
-    if (anticipation > 0.1) {
-      const fx = x + dir * 48 * unit;
-      circle(ctx, fx, y, 22 * unit * anticipation, hexToRgba(theme.glow, 0.4));
-      flare(ctx, fx, y, 42 * unit * anticipation, 18 * unit * anticipation, 3 * unit, theme.accent);
+    // Dọn banner mượt ở đầu Nhịp 3
+    if (p < 0.28) {
+      drawSkillBanner(ctx, 1 - ease(p / 0.28));
     }
-
-    drawSkillBanner(ctx, 1 - ease(clamp01((p - 0.55) / 0.45)));
   }
 
-  // Phase 2B (2.65 -> 3.15s): Cưỡi sóng lao chéo thẳng tới Boss
-  function kyogreDiveShot(ctx, p) {
+  // Nhịp 4 (2.85 -> 3.55s): Sân đấu ngập nước + khoảng lặng mưa rơi -> Boss rơi thẳng đập mặt nước
+  function kyogreBeat4Drop(ctx, p) {
     const t = getTarget();
-    const dir = t.x >= width * 0.5 ? 1 : -1;
-    const startX = width * 0.31;
-    const startY = height * 0.5;
-    const angle = Math.atan2(t.y - startY, t.x - startX);
-    const go = easeIn(p);
-    const curX = lerp(startX, t.x, go);
-    const curY = lerp(startY, t.y, go);
-    const h = height * lerp(0.74, 0.5, go);
+    const groundY = getBossFeetY();
+    const waterY = 128 * unit;
+    const pauseEnd = 0.36;
 
-    fill(ctx, theme.bgDive, 0.78);
-    speedLines(ctx, angle, theme.lineDive, 68, 1460);
+    // Giữ thấy mờ sân đấu thật ngập nước dưới bầu trời mưa bão
+    drawStormSky(ctx, waterY, 0.72, 0);
+    drawRain(ctx, height, 0.58);
+    drawWaveLayer(ctx, waterY, 3.5 * unit, 0.024, time * 2.4, hexToRgba("#032852", 0.68), hexToRgba(theme.glow, 0.62), 1);
 
-    // Dải sóng thần quét ngang sau lưng Kyogre
+    // Vòng sóng báo hiệu ngay đúng vị trí Boss sắp rơi đập xuống
+    const ringPulse = (time * 2.1) % 1;
     ctx.save();
-    ctx.strokeStyle = hexToRgba(theme.glow, 0.65);
-    ctx.lineWidth = 18 * unit;
+    ctx.strokeStyle = hexToRgba(theme.accent, (1 - ringPulse) * 0.62);
+    ctx.lineWidth = 1.6 * unit;
     ctx.beginPath();
-    ctx.moveTo(startX - 40 * dir * unit, startY);
-    ctx.lineTo(curX, curY);
+    ctx.ellipse(t.x, groundY - 4 * unit, (14 + ringPulse * 34) * unit, (5 + ringPulse * 9) * unit, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = hexToRgba(theme.accent, 0.85);
-    ctx.lineWidth = 6 * unit;
-    ctx.stroke();
+
+    // Cột ánh sáng mảnh dẫn mắt vào đúng điểm rơi
+    if (p >= pauseEnd - 0.06) {
+      const shaftAlpha = clamp01((p - (pauseEnd - 0.06)) / 0.25) * 0.28;
+      ctx.fillStyle = hexToRgba(theme.glow, shaftAlpha);
+      ctx.fillRect(t.x - 16 * unit, -24, 32 * unit, groundY + 24);
+    }
     ctx.restore();
 
-    for (let g = 2; g >= 1; g -= 1) {
-      const gk = easeIn(Math.max(0, p - g * 0.12));
-      drawUnit(ctx, lerp(startX, t.x, gk), lerp(startY, t.y, gk), h * (1 + g * 0.04), {
-        spriteUrl: theme.sprite,
-        flipX: shouldFlip(dir),
-        rot: 0.14 * dir,
-        alpha: g === 2 ? 0.2 : 0.38,
-        mode: "sil",
+    if (p >= pauseEnd) {
+      const fp = easeIn((p - pauseEnd) / (1 - pauseEnd));
+      const dropY = lerp(-44 * unit, groundY, fp);
+      const dropRot = lerp(0.55, 0.04, fp);
+
+      // Vệt gió rơi thẳng đứng phía trên Boss
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(theme.accent, 0.65 * fp);
+      ctx.lineWidth = 2 * unit;
+      for (let i = -1; i <= 1; i += 1) {
+        const lx = t.x + i * 20 * unit;
+        ctx.beginPath();
+        ctx.moveTo(lx, Math.max(-24, dropY - 96 * unit));
+        ctx.lineTo(lx, Math.max(-24, dropY - 38 * unit));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      drawUnit(ctx, t.x, dropY, 76 * unit, {
+        spriteUrl: bossVisual.sprite,
+        maxW: 84 * unit,
+        anchor: "bottom",
+        flipX: false,
+        rot: dropRot,
+        fallbackColor: bossVisual.color,
       });
     }
-
-    drawUnit(ctx, curX, curY, h, {
-      spriteUrl: theme.sprite,
-      flipX: shouldFlip(dir),
-      rot: 0.14 * dir,
-    });
-
-    const fx = curX + dir * h * 0.28;
-    circle(ctx, fx, curY, 28 * unit, hexToRgba(theme.glow, 0.38));
-    flare(ctx, fx, curY, 58 * unit, 28 * unit, 5 * unit, theme.accent);
   }
 
-  // Phase 2C (3.15 -> 4.50s): Cột sóng thần bùng nổ + vết băng nứt hằn lại tan dần (Residual VFX)
-  function kyogreImpactShot(ctx, p) {
+  // Nhịp 5 (3.55 -> 5.00s): Chạm mặt nước -> commitPendingUlt -> Cột nước phun dựng đứng & 3 vòng sóng đồng tâm
+  function kyogreBeat5Geyser(ctx, p) {
     const t = getTarget();
+    const groundY = getBossFeetY();
+    const impactY = groundY - 4 * unit;
 
-    if (p < 0.075) {
-      fill(ctx, p < 0.038 ? theme.flashHit : theme.flashMid, 0.95);
+    if (p < 0.065) {
+      fill(ctx, p < 0.032 ? theme.flashHit : theme.flashMid, 0.94);
       flare(
         ctx,
         t.x,
-        t.y,
+        impactY,
         Math.max(width, height),
-        Math.max(width, height) * 0.26,
-        16 * unit,
-        p < 0.038 ? theme.stroke : theme.accent
+        Math.max(width, height) * 0.24,
+        14 * unit,
+        p < 0.032 ? theme.stroke : theme.accent
       );
       return;
     }
@@ -864,60 +1027,73 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
 
     ctx.save();
     ctx.translate(sx, sy);
-    fill(ctx, theme.bgImpact, 0.56 * fade);
 
-    // Vết nứt băng & vệt xước đóng băng hằn lại ở 4 rìa rồi tan dần theo fade
-    drawFrostEdgeMask(ctx, lerp(0.95, 0.52, p), fade * 0.72);
+    // Nước biển rút dần xuống đáy sân khi kết thúc chiêu (p: 0.48 -> 1.0)
+    const drain = easeIn(clamp01((p - 0.48) / 0.52));
+    const waterY = lerp(128 * unit, height + 30 * unit, drain);
+    drawStormSky(ctx, waterY, 0.52 * fade, 0);
+    drawRain(ctx, height, 0.35 * fade);
+    drawWaveLayer(ctx, waterY, 4 * unit * fade, 0.025, time * 2.8, hexToRgba("#032c59", 0.62 * fade), hexToRgba(theme.glow, 0.58 * fade), 1);
 
     ctx.globalAlpha = fade;
 
-    // Cột sóng thần bắn vọt lên ngay vị trí Boss
-    const pillarW = lerp(74, 18, out) * unit;
-    const pillarGrad = ctx.createLinearGradient(t.x - pillarW, t.y, t.x + pillarW, t.y);
-    pillarGrad.addColorStop(0, hexToRgba(theme.primary, 0));
-    pillarGrad.addColorStop(0.5, hexToRgba(theme.accent, 0.78));
-    pillarGrad.addColorStop(1, hexToRgba(theme.primary, 0));
-    ctx.fillStyle = pillarGrad;
-    ctx.fillRect(t.x - pillarW, -24, pillarW * 2, height + 48);
-
-    // Vết xước chém nước lưu lại chéo qua Boss
-    ctx.strokeStyle = hexToRgba(theme.accent, 0.85);
-    ctx.lineWidth = Math.max(1, (1 - p) * 5 * unit);
-    ctx.beginPath();
-    ctx.moveTo(t.x - 92 * unit, t.y + 44 * unit);
-    ctx.lineTo(t.x + 88 * unit, t.y - 46 * unit);
-    ctx.stroke();
-
-    const glow = ctx.createRadialGradient(t.x, t.y, 4, t.x, t.y, 150 * unit * (0.4 + out * 0.75));
-    glow.addColorStop(0, hexToRgba(theme.accent, 0.88));
-    glow.addColorStop(0.45, hexToRgba(theme.glow, 0.45));
-    glow.addColorStop(1, hexToRgba(theme.glow, 0));
+    // 1. Vùng sáng mặt nước + 3 vòng sóng đồng tâm lan rộng (theo nhịp 00:10-00:11 video)
+    const glow = ctx.createRadialGradient(t.x, impactY, 4, t.x, impactY, 155 * unit * (0.4 + out * 0.72));
+    glow.addColorStop(0, hexToRgba(theme.accent, 0.85));
+    glow.addColorStop(0.45, hexToRgba(theme.glow, 0.42));
+    glow.addColorStop(1, hexToRgba(theme.primary, 0));
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.ellipse(t.x, t.y + 6 * unit, 155 * unit, 66 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(t.x, impactY, 165 * unit, 62 * unit, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.lineWidth = 3 * unit;
-    const ringColors = [theme.accent, theme.glow, theme.primalAccent || theme.ring3];
+    const ringColors = [theme.accent, theme.glow, theme.primary];
     for (let i = 0; i < 3; i += 1) {
-      const r = Math.max(0.1, (out - i * 0.13) * 205 * unit);
+      const r = Math.max(0.1, (out - i * 0.14) * 208 * unit);
       ctx.strokeStyle = ringColors[i];
       ctx.beginPath();
-      ctx.ellipse(t.x, t.y + 10 * unit, r, Math.max(0.1, r * 0.4), 0, 0, Math.PI * 2);
+      ctx.ellipse(t.x, impactY, r, Math.max(0.1, r * 0.35), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    for (let i = 0; i < 40; i += 1) {
-      const a = rand(i) * Math.PI * 2;
-      const r = out * (34 + rand(i + 5) * 155) * unit;
-      const sz = (i % 3 === 0 ? 4.5 : 3) * unit;
-      ctx.fillStyle = i % 5 === 0 ? theme.primalAccent || theme.accent : i % 2 ? theme.spark : theme.accent;
-      ctx.fillRect(
-        t.x + Math.cos(a) * r,
-        t.y + Math.sin(a) * r + p * p * 74 * unit,
-        sz,
-        sz
-      );
+    // 2. Cột nước phun dựng đứng (Geyser) ngay tại vị trí Boss đáp nước (như 00:09 video)
+    const geyserLife = 1 - clamp01((p - 0.16) / 0.64);
+    if (geyserLife > 0.02) {
+      const gW = lerp(16, 62, Math.sin(clamp01(p * 1.4) * Math.PI)) * unit;
+      const gH = lerp(40, 215, ease(p * 2.1)) * unit;
+      const gGrad = ctx.createLinearGradient(t.x - gW, impactY, t.x + gW, impactY);
+      gGrad.addColorStop(0, hexToRgba(theme.primary, 0));
+      gGrad.addColorStop(0.28, hexToRgba(theme.glow, 0.68 * geyserLife));
+      gGrad.addColorStop(0.5, hexToRgba(theme.accent, 0.9 * geyserLife));
+      gGrad.addColorStop(0.72, hexToRgba(theme.glow, 0.68 * geyserLife));
+      gGrad.addColorStop(1, hexToRgba(theme.primary, 0));
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(t.x - gW, impactY - gH, gW * 2, gH + 14 * unit);
+
+      // Vương miện bọt sóng bắn tóe ngay dưới gốc cột nước
+      ctx.fillStyle = hexToRgba(theme.accent, 0.85 * geyserLife);
+      for (let i = -3; i <= 3; i += 1) {
+        const crownX = t.x + i * (gW * 0.32);
+        const crownH = (16 + (3 - Math.abs(i)) * 11) * geyserLife * unit;
+        ctx.beginPath();
+        ctx.moveTo(crownX - 8 * unit, impactY + 4 * unit);
+        ctx.lineTo(crownX + i * 3 * unit, impactY - crownH);
+        ctx.lineTo(crownX + 8 * unit, impactY + 4 * unit);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. Hạt nước văng bắn parabol theo trọng lực
+    const gravT = clamp01((p - 0.06) / 0.94);
+    for (let i = 0; i < splashDrops.length; i += 1) {
+      const d = splashDrops[i];
+      const dx = t.x + d.vx * gravT * 0.95 * unit;
+      const dy = impactY + (d.vy * gravT + 260 * gravT * gravT) * unit;
+      ctx.fillStyle =
+        d.tint === "accent" ? theme.accent : d.tint === "glow" ? theme.glow : theme.spark;
+      ctx.fillRect(Math.round(dx), Math.round(dy), d.size * unit, d.size * unit);
     }
 
     drawDamageCounter(ctx, p);
@@ -1145,6 +1321,18 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
 
   // ==================== LIFECYCLE ====================
 
+  function getActorMask() {
+    if (time < 0 || theme.mode !== "two_phase_tide") {
+      return { hideMain: false, hideBoss: false };
+    }
+    const pt = theme.phaseTimes;
+    const wipeMid = lerp(pt.wipeStart, pt.wipeEnd, 0.45);
+    return {
+      hideMain: time >= 0,
+      hideBoss: time >= wipeMid && time < theme.hitTime,
+    };
+  }
+
   function start(override = null) {
     if (override && typeof override === "object") {
       if (override.theme || override.id || override.skillName || override.sprite) {
@@ -1168,7 +1356,14 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     damage = Math.max(0, Number(val) || 0);
   }
 
-  function update(dt) {
+  function update(dt, snap = null) {
+    if (snap?.boss?.sprite) {
+      bossVisual = {
+        sprite: snap.boss.sprite,
+        color: snap.boss.color || "#94a3b8",
+      };
+      getSpriteEntry(snap.boss.sprite);
+    }
     if (time < 0) return;
     time += dt;
     if (!hitFired && time >= theme.hitTime) {
@@ -1188,16 +1383,16 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
 
     if (theme.mode === "two_phase_tide") {
       const pt = theme.phaseTimes;
-      if (time < pt.snapStart) {
-        kyogrePhase1(ctx, pt.freezeEnd, pt.snapStart);
-      } else if (time < pt.snapEnd) {
-        kyogreSnapCut(ctx, (time - pt.snapStart) / (pt.snapEnd - pt.snapStart));
-      } else if (time < pt.diveStart) {
-        kyogreFrontShot(ctx, (time - pt.snapEnd) / (pt.diveStart - pt.snapEnd));
+      if (time < pt.wipeStart) {
+        kyogreBeat1Flood(ctx, time / pt.wipeStart);
+      } else if (time < pt.wipeEnd) {
+        kyogreBeat2SplashWipe(ctx, (time - pt.wipeStart) / (pt.wipeEnd - pt.wipeStart));
+      } else if (time < pt.dropStart) {
+        kyogreBeat3SideShot(ctx, (time - pt.wipeEnd) / (pt.dropStart - pt.wipeEnd));
       } else if (time < theme.hitTime) {
-        kyogreDiveShot(ctx, (time - pt.diveStart) / (theme.hitTime - pt.diveStart));
+        kyogreBeat4Drop(ctx, (time - pt.dropStart) / (theme.hitTime - pt.dropStart));
       } else {
-        kyogreImpactShot(ctx, (time - theme.hitTime) / (theme.duration - theme.hitTime));
+        kyogreBeat5Geyser(ctx, (time - theme.hitTime) / (theme.duration - theme.hitTime));
       }
     } else {
       const chargeStart = theme.phaseTimes?.chargeStart ?? 0.85;
@@ -1223,6 +1418,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     setDamage,
     setTheme,
     isPlaying: () => time >= 0,
+    getActorMask,
     update,
     render,
   });
