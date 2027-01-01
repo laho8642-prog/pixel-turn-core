@@ -1,8 +1,7 @@
-// Cutscene Nộ 3s: gồng -> cận mắt -> xuyên mây -> bổ nhào -> va chạm.
-const SPRITE_SRC = "./assets/rayquaza_back.webp";
-const EYE = { x: 77.5, y: 31 }; // pixel của mắt trong ảnh gốc; đổi ảnh thì đổi số này
-const DURATION = 3.0;
-const T_EYE = 0.4, T_SKY = 1.15, T_DIVE = 1.8, T_HIT = 2.2;
+// Cutscene Nộ 8.4s: cuộn mình -> cận mắt -> xuyên mây -> gầm -> tụ lực -> bổ nhào -> va chạm.
+import { createRig } from "./ult_rig.js";
+
+const T_DIVE = 6.4, T_HIT = 7.0, DURATION = 8.4;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
@@ -12,38 +11,17 @@ const rand = (i) => (Math.sin(i * 91.7) * 43758.5453 + 100000) % 1;
 export function createUltCutscene({ width, height, target, onImpact }) {
   let time = -1;
   let damage = 0;
-  let glow = null;
-  const img = new Image();
-  img.onload = () => {
-    glow = document.createElement("canvas");
-    glow.width = img.naturalWidth;
-    glow.height = img.naturalHeight;
-    const g = glow.getContext("2d");
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = "source-in";
-    g.fillStyle = "#5be393";
-    g.fillRect(0, 0, glow.width, glow.height);
-  };
-  img.onerror = () => console.error("Không nạp được ảnh cutscene:", SPRITE_SRC);
-  img.src = SPRITE_SRC;
+  const rig = createRig();
+  // Chạm vào màn đấu để tua tới đòn bổ nhào
+  window.addEventListener("pointerdown", (e) => {
+    if (time > 0.4 && time < T_DIVE && e.target.tagName === "CANVAS") time = T_DIVE;
+  });
 
   function fill(ctx, color, alpha = 1) {
     ctx.globalAlpha = clamp01(alpha);
     ctx.fillStyle = color;
     ctx.fillRect(-16, -16, width + 32, height + 32);
     ctx.globalAlpha = 1;
-  }
-
-  function sprite(ctx, source, x, y, scale, rot = 0, alpha = 1) {
-    if (!source || !img.naturalWidth) return;
-    const w = img.naturalWidth * scale;
-    const h = img.naturalHeight * scale;
-    ctx.save();
-    ctx.globalAlpha = clamp01(alpha);
-    ctx.translate(Math.round(x), Math.round(y));
-    ctx.rotate(rot);
-    ctx.drawImage(source, -w / 2, -h / 2, w, h);
-    ctx.restore();
   }
 
   function speedLines(ctx, angle, color, count, speed) {
@@ -64,38 +42,46 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.fillRect(x - thick / 2, y - arm, thick, arm * 2);
   }
 
-  // Cảnh 1: bóng sáng hiện dần thành màu, hạt năng lượng hút vào
-  function charge(ctx, p) {
-    fill(ctx, "#030a10", Math.min(1, p * 3));
+  function particles(ctx, p, cx, cy, reach) {
     ctx.fillStyle = "#fef08a";
     for (let i = 0; i < 40; i += 1) {
       const a = rand(i) * Math.PI * 2;
-      const r = (1 - ((p + rand(i + 9)) % 1)) * 190;
-      ctx.fillRect(240 + Math.cos(a) * r, 135 + Math.sin(a) * r, 3, 3);
+      const r = (1 - ((p + rand(i + 9)) % 1)) * reach;
+      ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3, 3);
     }
-    const s = lerp(1.6, 2.2, ease(p));
-    for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) {
-      sprite(ctx, glow, 240 + dx, 135 + dy, s);
-    }
-    sprite(ctx, img, 240, 135, s, 0, p);
   }
 
-  // Cảnh 2: camera lia cận vào mắt, mắt loé sáng
+  function circle(ctx, x, y, r, color, stroke) {
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
+    if (stroke) {
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+
+  function coil(ctx, p) {
+    fill(ctx, "#030a10", p * 4);
+    particles(ctx, p * 2, 240, 140, 200);
+    const k = lerp(0.65, 0.9, ease(p));
+    rig.dragon(ctx, (s) => [240 + 120 * k * Math.cos(s), 145 + 72 * k * Math.sin(s)], p * 5 - 1.5, k);
+  }
+
   function eyeShot(ctx, p) {
     fill(ctx, "#041412");
     speedLines(ctx, 0, "#14532d", 40, 520);
-    const s = lerp(9, 7.5, ease(p));
-    const ex = lerp(390, 290, ease(p));
-    const ey = 128;
-    sprite(ctx, img, ex - (EYE.x - img.naturalWidth / 2) * s, ey - (EYE.y - img.naturalHeight / 2) * s, s);
-    if (p > 0.6) {
-      const k = Math.sin(clamp01((p - 0.6) / 0.4) * Math.PI);
-      star(ctx, ex, ey, 150 * k, 4 * k, "#fef08a");
-      star(ctx, ex, ey, 34 * k, 10 * k, "#ffffff");
+    const ex = lerp(370, 270, ease(p));
+    rig.part(ctx, "eye", ex, 130, 0, lerp(9, 7, ease(p)));
+    if (p > 0.55) {
+      const k = Math.sin(clamp01((p - 0.55) / 0.45) * Math.PI);
+      star(ctx, ex, 130, 160 * k, 4 * k, "#fef08a");
+      star(ctx, ex, 130, 36 * k, 10 * k, "#ffffff");
     }
   }
 
-  // Cảnh 3: bay vọt qua 3 lớp mây parallax
   function skyShot(ctx, p) {
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, "#0b2a4a");
@@ -104,10 +90,10 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.fillRect(-16, -16, width + 32, height + 32);
     const clouds = (layer) => {
       ctx.fillStyle = ["#7fc4c4", "#b5e0dc", "#ecfeff"][layer];
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         const n = layer * 10 + i;
-        const y = ((rand(n) * 380 + time * (130 + layer * 170)) % 380) - 60;
-        const x = rand(n + 7) * 520 - 60;
+        const x = 520 - ((rand(n) * 640 + time * (80 + layer * 160)) % 640);
+        const y = rand(n + 7) * 220 + 20;
         const w = 50 + layer * 30;
         ctx.fillRect(x, y, w, 10);
         ctx.fillRect(x + 12, y - 8, w - 28, 8);
@@ -116,24 +102,49 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     };
     clouds(0);
     clouds(1);
-    const at = (k) => [lerp(70, 360, k), lerp(300, 40, k)];
-    for (let i = 3; i >= 1; i -= 1) {
-      sprite(ctx, glow, ...at(ease(p) - i * 0.07), 2.4, -0.4, 0.4 - i * 0.1);
-    }
-    sprite(ctx, img, ...at(ease(p)), 2.4, -0.4);
+    rig.dragon(ctx, (s) => [s * 150 - 40, 135 + 55 * Math.sin(s * 3)], p * 3.8, 0.8);
     clouds(2);
   }
 
-  // Cảnh 4: bổ nhào xuống Boss
+  function roar(ctx, p) {
+    fill(ctx, "#052e23");
+    speedLines(ctx, 0.3, "#166534", 60, 900);
+    const shake = p > 0.3 ? (rand(Math.floor(time * 40)) - 0.5) * 10 : 0;
+    const k = lerp(1.6, 2.4, ease(p * 1.5));
+    rig.part(ctx, "roar", 225 + shake, 132 + shake, 0, k);
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i += 1) {
+      const q = (p * 2 + i / 3) % 1;
+      circle(ctx, 225 + 22 * k, 132 + 27 * k, q * 230, `rgba(254, 240, 138, ${(1 - q).toFixed(2)})`, true);
+    }
+    ctx.font = "900 24px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#04120d";
+    ctx.fillStyle = "#fef08a";
+    const x = lerp(-260, 16, ease((p - 0.25) * 3));
+    ctx.strokeText("HỌA LONG ĐIỂM TÌNH", x, 225);
+    ctx.fillText("HỌA LONG ĐIỂM TÌNH", x, 225);
+  }
+
+  function chargeShot(ctx, p) {
+    fill(ctx, "#030a10");
+    const wave = (s) => [290 + s * 110, 118 + 34 * Math.sin(s * 3.5 + time * 6)];
+    const head = rig.dragon(ctx, wave, 0, 0.85, "open");
+    const x = head.x + Math.cos(head.angle) * 52;
+    const y = head.y + Math.sin(head.angle) * 52 + 6;
+    particles(ctx, p * 3, x, y, 120);
+    const r = 5 + 30 * ease(p) + Math.sin(time * 40) * 2;
+    circle(ctx, x, y, r * 1.5, "rgba(74, 222, 128, 0.35)");
+    circle(ctx, x, y, r, "#fde047");
+    circle(ctx, x, y, r * 0.55, "#ffffff");
+  }
+
   function diveShot(ctx, p) {
     fill(ctx, "#07122b");
     speedLines(ctx, 0.5, "#93c5fd", 60, 1100);
-    const at = (k) => [lerp(20, target.x - 20, k), lerp(-30, target.y, k)];
-    const k = p * p;
-    for (let i = 4; i >= 1; i -= 1) {
-      sprite(ctx, glow, ...at(k - i * 0.08), 2, 0.9, 0.45 - i * 0.09);
-    }
-    sprite(ctx, img, ...at(k), lerp(2.6, 1.5, p), 0.9);
+    const path = (s) => [20 + s * (target.x - 40), -10 + s * Math.abs(s) * target.y];
+    rig.dragon(ctx, path, 0.15 + 0.85 * p * p, lerp(1, 0.75, p), "open");
   }
 
   // Cảnh 5: nổ ngay trên Boss thật, đếm sát thương
@@ -175,31 +186,41 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.globalAlpha = 1;
   }
 
+  const SHOTS = [
+    [0, coil, "TRIỆU HỒI THIÊN KHÔNG..."],
+    [1.6, eyeShot, "ĐỒNG TỬ KHAI MỞ"],
+    [2.6, skyShot, "PHÁ VÂN"],
+    [4.4, roar, ""],
+    [5.4, chargeShot, "TỤ LONG TỨC"],
+    [T_DIVE, diveShot, "HỌA LONG ĐIỂM TÌNH"],
+    [T_HIT, impact, ""],
+  ];
+
   function render(ctx) {
     if (time < 0) return;
+    let i = SHOTS.length - 1;
+    while (time < SHOTS[i][0]) i -= 1;
+    const [from, shot, label] = SHOTS[i];
+    const to = SHOTS[i + 1]?.[0] ?? DURATION;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    if (time < T_EYE) charge(ctx, time / T_EYE);
-    else if (time < T_SKY) eyeShot(ctx, (time - T_EYE) / (T_SKY - T_EYE));
-    else if (time < T_DIVE) skyShot(ctx, (time - T_SKY) / (T_DIVE - T_SKY));
-    else if (time < T_HIT) diveShot(ctx, (time - T_DIVE) / (T_HIT - T_DIVE));
-    else impact(ctx, (time - T_HIT) / (DURATION - T_HIT));
+    shot(ctx, (time - from) / (to - from));
+    if (i > 0 && time - from < 0.12) fill(ctx, "#f0fdf4", (1 - (time - from) / 0.12) * 0.9);
 
-    for (const cut of [T_EYE, T_SKY, T_DIVE, T_HIT]) {
-      const k = (time - cut) / 0.12;
-      if (k >= 0 && k < 1) fill(ctx, "#f0fdf4", (1 - k) * 0.9);
-    }
-
-    const bar = Math.round(28 * clamp01(Math.min(time / 0.15, (DURATION - time) / 0.2)));
+    const bar = Math.round(26 * clamp01(Math.min(time / 0.2, (DURATION - time) / 0.25)));
     ctx.fillStyle = "#030806";
     ctx.fillRect(-16, -16, width + 32, bar + 16);
     ctx.fillRect(-16, height - bar, width + 32, bar + 16);
     if (bar > 20) {
-      const label = time < T_EYE ? "TRIỆU HỒI THIÊN KHÔNG..." : time < T_SKY ? "ĐỒNG TỬ KHAI MỞ" : "HỌA LONG ĐIỂM TÌNH";
       ctx.font = "bold 12px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#fef08a";
-      ctx.fillText(label, width / 2, height - 10);
+      ctx.fillText(label, width / 2, height - 9);
+      if (time < T_DIVE) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#64748b";
+        ctx.fillText("chạm để bỏ qua »", width - 10, 17);
+      }
     }
     ctx.restore();
   }
