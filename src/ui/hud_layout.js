@@ -602,7 +602,7 @@ export function createHudLayout(
     }
   }
 
-  return Object.freeze({
+    return Object.freeze({
     elements: {
       basicBtn,
       skillBtn,
@@ -633,5 +633,4 @@ export function createHudLayout(
     isStageOpen,
     render,
   });
-      
-  
+}
