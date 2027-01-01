@@ -14,6 +14,7 @@ body {
   background: #060b14;
   color: #e2e8f0;
   font-family: system-ui, -apple-system, sans-serif;
+  user-select: none;
 }
 
 #stage {
@@ -53,6 +54,7 @@ body {
   gap: 6px;
   flex-wrap: nowrap;
   pointer-events: auto;
+  z-index: 15;
 }
 
 .hud-status-group,
@@ -106,16 +108,16 @@ body {
   color: #fff;
 }
 
-/* Hàng lượt — nằm giữa 2 thẻ chỉ số để không đè thanh trên */
+/* Hàng lượt */
 .hud-queue {
   position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 30px);
+  top: calc(max(6px, env(safe-area-inset-top)) + 28px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   gap: 4px;
   width: max-content;
-  max-width: 46vw;
+  max-width: 44vw;
   overflow: hidden;
   pointer-events: none;
 }
@@ -123,7 +125,7 @@ body {
 .q-chip {
   padding: 2px 6px;
   border-radius: 3px;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   background: rgba(8, 15, 27, 0.88);
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -145,9 +147,9 @@ body {
 /* Thẻ chỉ số Boss & Main */
 .unit-card {
   position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 30px);
-  width: clamp(148px, 24vw, 196px);
-  padding: 6px 8px;
+  top: calc(max(6px, env(safe-area-inset-top)) + 28px);
+  width: clamp(154px, 26vw, 208px);
+  padding: 5px 8px;
   border-radius: 6px;
   background: rgba(8, 15, 28, 0.88);
   border: 1px solid rgba(56, 189, 248, 0.24);
@@ -168,7 +170,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 4px;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   font-size: 11px;
   font-weight: 700;
 }
@@ -182,6 +184,9 @@ body {
 
 .badge {
   flex-shrink: 0;
+  max-width: 58%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 1px 5px;
   border-radius: 3px;
@@ -191,16 +196,78 @@ body {
   color: #fecaca;
 }
 
+.badge-broken {
+  background: rgba(244, 63, 94, 0.35);
+  border-color: #fb7185;
+  color: #ffe4e6;
+}
+
 .badge-shield {
   background: rgba(14, 165, 233, 0.25);
   border-color: rgba(56, 189, 248, 0.65);
   color: #bae6fd;
 }
 
+/* Hàng điểm yếu Boss */
+.weak-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.weak-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.weak-pill {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 8px;
+  font-weight: 700;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #e2e8f0;
+}
+
+.weak-ember {
+  border-color: rgba(251, 146, 60, 0.8);
+  background: rgba(234, 88, 12, 0.25);
+  color: #fdba74;
+}
+
+.weak-spark {
+  border-color: rgba(167, 139, 250, 0.8);
+  background: rgba(124, 58, 237, 0.25);
+  color: #ddd6fe;
+}
+
+.weak-frost {
+  border-color: rgba(52, 211, 153, 0.8);
+  background: rgba(5, 150, 105, 0.25);
+  color: #a7f3d0;
+}
+
+.weak-guard {
+  border-color: rgba(56, 189, 248, 0.8);
+  background: rgba(2, 132, 199, 0.25);
+  color: #bae6fd;
+}
+
+.weak-steel {
+  border-color: rgba(148, 163, 184, 0.8);
+  background: rgba(71, 85, 105, 0.35);
+  color: #e2e8f0;
+}
+
 .bar {
   position: relative;
-  height: 11px;
-  margin-top: 3px;
+  height: 10px;
+  margin-top: 2px;
   border-radius: 3px;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.92);
@@ -231,52 +298,160 @@ body {
 
 .bar-text {
   margin-top: 1px;
-  font-size: 10px;
+  font-size: 9px;
   color: #cbd5e1;
 }
 
 .status-row {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: wrap;
-  margin-top: 4px;
+  margin-top: 3px;
+}
+
+.status-row:empty {
+  display: none;
 }
 
 .st-pill {
-  padding: 1px 5px;
+  padding: 0 4px;
   border-radius: 3px;
-  font-size: 9px;
+  font-size: 8px;
+  font-weight: 700;
   background: rgba(167, 139, 250, 0.22);
   border: 1px solid rgba(167, 139, 250, 0.55);
   color: #ede9fe;
 }
 
+.st-pill.st-buff {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+}
+
+.st-pill.st-immune {
+  background: rgba(148, 163, 184, 0.25);
+  border-color: rgba(203, 213, 225, 0.55);
+  color: #e2e8f0;
+}
+
 .battle-banner {
   position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 68px);
+  top: calc(max(6px, env(safe-area-inset-top)) + 62px);
   left: 50%;
   transform: translate(-50%, -50%);
   max-width: 44vw;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: 4px;
   text-align: center;
-  font-size: clamp(10px, 1.5vw, 12px);
+  font-size: clamp(9px, 1.4vw, 12px);
   font-weight: 800;
   letter-spacing: 0.04em;
   background: rgba(7, 14, 26, 0.92);
   border: 1px solid rgba(250, 204, 21, 0.65);
   color: #fef08a;
   pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Lớp số sát thương / hiệu ứng nảy */
+.float-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+
+.float-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 900;
+  font-size: clamp(13px, 2vw, 17px);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 #060b14, 0 0 6px rgba(0, 0, 0, 0.85);
+  will-change: transform, opacity;
+  animation: floatRise 0.88s ease-out forwards;
+}
+
+.float-main {
+  left: 38%;
+  top: 52%;
+}
+
+.float-boss {
+  left: 60%;
+  top: 43%;
+}
+
+.float-center {
+  left: 50%;
+  top: 38%;
+}
+
+.float-dmg {
+  color: #fef2f2;
+}
+
+.float-dmg-heavy {
+  color: #fb923c;
+  font-size: clamp(15px, 2.3vw, 20px);
+}
+
+.float-ult {
+  color: #facc15;
+  font-size: clamp(17px, 2.6vw, 22px);
+}
+
+.float-break {
+  color: #fda4af;
+  font-size: clamp(14px, 2.1vw, 18px);
+}
+
+.float-heal {
+  color: #4ade80;
+}
+
+.float-shield {
+  color: #7dd3fc;
+}
+
+.float-miss {
+  color: #c4b5fd;
+}
+
+.float-info {
+  color: #e2e8f0;
+  font-size: clamp(12px, 1.7vw, 14px);
+}
+
+@keyframes floatRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -25%) scale(0.8);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -155%) scale(0.95);
+  }
 }
 
 /* Cụm nút SP & Lệnh */
 .sp-dock,
 .cmd-dock {
   position: absolute;
-  bottom: 6px;
+  bottom: max(5px, env(safe-area-inset-bottom));
   display: flex;
   gap: 4px;
   pointer-events: auto;
+  z-index: 14;
 }
 
 .sp-dock {
@@ -297,22 +472,44 @@ body {
   background: rgba(9, 17, 31, 0.92);
   color: #f8fafc;
   font-weight: 700;
-  font-size: clamp(10px, 1.4vw, 11px);
+  font-size: clamp(9px, 1.3vw, 11px);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .sp-btn {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
   padding: 4px 8px;
+  min-width: 82px;
 }
 
-.sp-name,
-.sp-meter {
+.sp-top-row {
   position: relative;
   z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.sp-role {
+  position: relative;
+  z-index: 1;
+  font-size: 8px;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.sp-btn.is-ready .sp-role {
+  color: #bae6fd;
 }
 
 .sp-fill {
@@ -334,16 +531,36 @@ body {
 }
 
 .cmd-btn {
-  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 10px;
+}
+
+.cmd-sub {
+  font-size: 8px;
+  font-weight: 600;
+  color: #94a3b8;
+  pointer-events: none;
 }
 
 .cmd-skill {
   border-color: rgba(251, 146, 60, 0.65);
 }
 
+.cmd-skill .cmd-sub {
+  color: #fdba74;
+}
+
 .cmd-ult {
   border-color: rgba(250, 204, 21, 0.75);
   color: #fef08a;
+}
+
+.cmd-ult .cmd-sub {
+  color: #fde047;
 }
 
 .sp-btn:disabled,
@@ -352,13 +569,83 @@ body {
   cursor: not-allowed;
 }
 
+/* Bảng kết thúc trận (Thắng / Thua) */
+.battle-end-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 9, 18, 0.62);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.end-card {
+  width: min(88vw, 310px);
+  padding: 16px 18px;
+  border-radius: 8px;
+  text-align: center;
+  background: rgba(8, 15, 28, 0.96);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.end-card.is-lose {
+  border-color: rgba(248, 113, 113, 0.75);
+}
+
+.end-title {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #facc15;
+}
+
+.end-card.is-lose .end-title {
+  color: #f87171;
+}
+
+.end-meta {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.end-record {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.btn-replay {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 42px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  border: 1px solid #facc15;
+  background: rgba(202, 138, 4, 0.28);
+  color: #fef08a;
+}
+
+.end-card.is-lose .btn-replay {
+  border-color: #f87171;
+  background: rgba(185, 28, 28, 0.35);
+  color: #fee2e2;
+}
+
 /* Nhật ký */
 .log-drawer {
   position: fixed;
-  top: calc(max(6px, env(safe-area-inset-top)) + 34px);
+  top: calc(max(6px, env(safe-area-inset-top)) + 32px);
   right: 8px;
-  width: 260px;
-  max-height: 62dvh;
+  width: 264px;
+  max-height: 64dvh;
   display: flex;
   flex-direction: column;
   border-radius: 6px;
@@ -379,6 +666,7 @@ body {
 }
 
 .log-list {
+  flex: 1;
   padding: 6px 8px;
   overflow-y: auto;
   font-size: 11px;
@@ -387,22 +675,65 @@ body {
   gap: 4px;
 }
 
-/* Ẩn gợi ý xoay ở màn ngang */
+.log-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 10px;
+  color: #94a3b8;
+}
+
 .rotate-hint {
   display: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .float-pop {
+    animation-duration: 0.45s;
+  }
+}
+
 @media (max-height: 440px) and (orientation: landscape) {
+  .hud-top {
+    top: 4px;
+  }
+
+  .hud-queue,
   .unit-card {
-    padding: 5px 7px;
+    top: 30px;
+  }
+
+  .unit-card {
+    padding: 4px 7px;
   }
 
   .bar {
-    height: 9px;
+    height: 8px;
   }
 
   .bar-text {
-    font-size: 9px;
+    font-size: 8px;
+  }
+
+  .sp-btn,
+  .cmd-btn {
+    min-height: 38px;
+  }
+
+  .end-card {
+    padding: 12px 16px;
+  }
+
+  .end-title {
+    font-size: 18px;
+  }
+
+  .btn-replay {
+    min-height: 38px;
+    margin-top: 8px;
   }
 }
 
@@ -426,18 +757,28 @@ body {
   }
 
   .hud-queue {
-    top: calc(max(6px, env(safe-area-inset-top)) + 58px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 56px);
     max-width: calc(100vw - 16px);
   }
 
   .unit-card {
-    width: calc(50% - 12px);
-    top: calc(max(6px, env(safe-area-inset-top)) + 84px);
+    width: calc(50% - 10px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 80px);
   }
 
   .battle-banner {
-    top: calc(max(6px, env(safe-area-inset-top)) + 206px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 214px);
     max-width: calc(100vw - 24px);
+  }
+
+  .float-boss {
+    left: 68%;
+    top: 42%;
+  }
+
+  .float-main {
+    left: 28%;
+    top: 56%;
   }
 
   .sp-dock,
@@ -447,7 +788,7 @@ body {
   }
 
   .sp-dock {
-    bottom: 58px;
+    bottom: 60px;
   }
 
   .cmd-dock {
@@ -458,15 +799,18 @@ body {
   .cmd-btn {
     flex: 1;
     min-width: 0;
-    min-height: 42px;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
+    min-height: 44px;
+    align-items: center;
     padding: 4px;
     font-size: 10px;
     line-height: 1.15;
     white-space: normal;
     text-align: center;
+  }
+
+  .sp-top-row {
+    justify-content: center;
+    gap: 4px;
   }
 
   .log-drawer {
@@ -479,7 +823,7 @@ body {
     position: fixed;
     left: 8px;
     right: 8px;
-    bottom: 110px;
+    bottom: 112px;
     display: block;
     text-align: center;
     padding: 5px 8px;
