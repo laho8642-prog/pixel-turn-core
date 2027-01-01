@@ -4,7 +4,7 @@ const PARTS = {
   head: [0, 0, 86, 91, 24, 66, 0.23],
   open: [88, 0, 78, 95, 27, 62, 0.25],
   roar: [168, 0, 100, 100, 50, 50, 0],
-  eye: [270, 0, 53, 41, 29, 26, 0],
+  eye: [637, 0, 105, 81, 56, 52, 0],
   neck: [325, 0, 46, 57, 23, 28, -0.99],
   torso: [373, 0, 61, 55, 30, 27, 0.45],
   tail: [436, 0, 47, 39, 23, 20, -0.38],
@@ -13,9 +13,10 @@ const PARTS = {
   plate: [601, 0, 34, 52, 17, 26, 0],
 };
 // Từ cổ tới đuôi: [mảnh, khoảng cách khớp, cỡ]
-const SEGMENTS = [
-  ["neck", 28, 1], ["neck", 28, 1.1], ["torso", 33, 1.05], ["torso", 33, 1.05], ["torso", 30, 0.95],
-  ["tail", 26, 0.95], ["tail", 23, 0.82], ["tail", 20, 0.7], ["fin", 18, 0.8],
+const SEGMENTS = [ // khoảng khớp ngắn để các đốt gối lên nhau, không hở
+  ["torso", 16, 0.62], ["torso", 17, 0.7], ["torso", 19, 0.8], ["torso", 22, 0.92],
+  ["torso", 24, 1], ["torso", 24, 1], ["torso", 22, 0.92], ["tail", 20, 0.92],
+  ["tail", 17, 0.82], ["tail", 15, 0.72], ["tail", 13, 0.62], ["fin", 12, 0.75],
 ];
 const angleOf = (a, b) => Math.atan2(a[1] - b[1], a[0] - b[0]);
 
@@ -56,9 +57,9 @@ export function createRig(src = "./assets/ray_parts.png") {
       const a = angleOf(front, back);
       const x = name === "fin" ? front[0] : (front[0] + back[0]) / 2;
       const y = name === "fin" ? front[1] : (front[1] + back[1]) / 2;
-      if (name === "torso" && i !== 3) part(ctx, "plate", x, y - 9 * k, a, k * size * 0.9);
+      if (name === "torso" && (i === 3 || i === 5)) part(ctx, "plate", x, y - 9 * k, a, k * size * 0.9);
       part(ctx, name, x, y, a, k * size);
-      if (i === 2) {
+      if (i === 3) {
         const side = Math.cos(a) < 0 ? -1 : 1;
         part(ctx, "arm", x, y + 6 * k, a + side * (0.8 + Math.sin(s0 * 6) * 0.35), k * 0.8);
       }

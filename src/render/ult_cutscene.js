@@ -1,7 +1,7 @@
 // Cutscene Nộ 8.4s: cuộn mình -> cận mắt -> xuyên mây -> gầm -> tụ lực -> bổ nhào -> va chạm.
 import { createRig } from "./ult_rig.js";
 
-const T_DIVE = 6.4, T_HIT = 7.0, DURATION = 8.4;
+const T_DIVE = 6.2, T_HIT = 7.2, DURATION = 8.4;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
@@ -73,12 +73,12 @@ export function createUltCutscene({ width, height, target, onImpact }) {
   function eyeShot(ctx, p) {
     fill(ctx, "#041412");
     speedLines(ctx, 0, "#14532d", 40, 520);
-    const ex = lerp(370, 270, ease(p));
-    rig.part(ctx, "eye", ex, 130, 0, lerp(9, 7, ease(p)));
+    const ex = lerp(300, 240, ease(p));
+    rig.part(ctx, "eye", ex, 142, 0, lerp(3, 2.6, ease(p)));
     if (p > 0.55) {
       const k = Math.sin(clamp01((p - 0.55) / 0.45) * Math.PI);
-      star(ctx, ex, 130, 160 * k, 4 * k, "#fef08a");
-      star(ctx, ex, 130, 36 * k, 10 * k, "#ffffff");
+      star(ctx, ex, 142, 160 * k, 4 * k, "#fef08a");
+      star(ctx, ex, 142, 36 * k, 10 * k, "#ffffff");
     }
   }
 
@@ -102,7 +102,7 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     };
     clouds(0);
     clouds(1);
-    rig.dragon(ctx, (s) => [s * 150 - 40, 135 + 55 * Math.sin(s * 3)], p * 3.8, 0.8);
+    rig.dragon(ctx, (s) => [s * 120 - 20, 140 + 45 * Math.sin(s * 3)], 1 + p * 2.3, 1);
     clouds(2);
   }
 
@@ -110,12 +110,12 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     fill(ctx, "#052e23");
     speedLines(ctx, 0.3, "#166534", 60, 900);
     const shake = p > 0.3 ? (rand(Math.floor(time * 40)) - 0.5) * 10 : 0;
-    const k = lerp(1.6, 2.4, ease(p * 1.5));
-    rig.part(ctx, "roar", 225 + shake, 132 + shake, 0, k);
+    const k = lerp(1.5, 2.15, ease(p * 1.5));
+    rig.part(ctx, "roar", 305 + shake, 118 + shake, 0, k);
     ctx.lineWidth = 3;
     for (let i = 0; i < 3; i += 1) {
       const q = (p * 2 + i / 3) % 1;
-      circle(ctx, 225 + 22 * k, 132 + 27 * k, q * 230, `rgba(254, 240, 138, ${(1 - q).toFixed(2)})`, true);
+      if (q > 0.15) circle(ctx, 305 + 22 * k, 118 + 27 * k, q * 230, `rgba(254, 240, 138, ${(1 - q).toFixed(2)})`, true);
     }
     ctx.font = "900 24px system-ui, sans-serif";
     ctx.textAlign = "left";
@@ -123,28 +123,28 @@ export function createUltCutscene({ width, height, target, onImpact }) {
     ctx.strokeStyle = "#04120d";
     ctx.fillStyle = "#fef08a";
     const x = lerp(-260, 16, ease((p - 0.25) * 3));
-    ctx.strokeText("HỌA LONG ĐIỂM TÌNH", x, 225);
-    ctx.fillText("HỌA LONG ĐIỂM TÌNH", x, 225);
+    ctx.strokeText("HỌA LONG ĐIỂM TÌNH", x, 236);
+    ctx.fillText("HỌA LONG ĐIỂM TÌNH", x, 236);
   }
 
   function chargeShot(ctx, p) {
     fill(ctx, "#030a10");
-    const wave = (s) => [290 + s * 110, 118 + 34 * Math.sin(s * 3.5 + time * 6)];
+    const wave = (s) => [290 + s * 120, 138 + 34 * clamp01((-s - 0.3) * 1.5) * Math.sin(s * 3.2 + time * 5)];
     const head = rig.dragon(ctx, wave, 0, 0.85, "open");
-    const x = head.x + Math.cos(head.angle) * 52;
-    const y = head.y + Math.sin(head.angle) * 52 + 6;
+    const x = head.x + 68;
+    const y = head.y + 8;
     particles(ctx, p * 3, x, y, 120);
-    const r = 5 + 30 * ease(p) + Math.sin(time * 40) * 2;
+    const r = 4 + 15 * ease(p) + Math.sin(time * 40) * 1.5;
     circle(ctx, x, y, r * 1.5, "rgba(74, 222, 128, 0.35)");
     circle(ctx, x, y, r, "#fde047");
     circle(ctx, x, y, r * 0.55, "#ffffff");
   }
 
   function diveShot(ctx, p) {
-    fill(ctx, "#07122b");
+    fill(ctx, "#07122b", 0.72);
     speedLines(ctx, 0.5, "#93c5fd", 60, 1100);
-    const path = (s) => [20 + s * (target.x - 40), -10 + s * Math.abs(s) * target.y];
-    rig.dragon(ctx, path, 0.15 + 0.85 * p * p, lerp(1, 0.75, p), "open");
+    const path = (s) => [80 + s * (target.x - 110), 40 + s * (target.y - 24) + 10 * Math.sin(s * 9)];
+    rig.dragon(ctx, path, 0.35 + 0.65 * p * p, lerp(1.05, 0.85, p), "open");
   }
 
   // Cảnh 5: nổ ngay trên Boss thật, đếm sát thương
