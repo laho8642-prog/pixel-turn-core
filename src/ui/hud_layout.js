@@ -20,14 +20,42 @@ function setWidth(node, pct) {
   if (node.style.width !== next) node.style.width = next;
 }
 
-function normalizeStatus(st) {
-  if (typeof st === "string") return { id: st, turns: 0 };
-  if (st && typeof st === "object") {
-    const id = String(st.id ?? st.key ?? st.type ?? st.name ?? "unknown");
-    const turns = num(st.turns ?? st.duration ?? st.remaining, 0);
-    return { id, turns };
+function normalizeStatuses(list, details) {
+  if (Array.isArray(details)) {
+    return details.map((st) => ({
+      id: String(st?.id ?? ""),
+      turns: Math.round(num(st?.turns ?? st?.remaining, 0)),
+    }));
   }
-  return { id: String(st ?? ""), turns: 0 };
+  if (!Array.isArray(list)) return [];
+  return list.map((st) => {
+    if (typeof st === "string") return { id: st, turns: 0 };
+    if (st && typeof st === "object") {
+      return {
+        id: String(st.id ?? st.key ?? st.type ?? st.name ?? ""),
+        turns: Math.round(num(st.turns ?? st.remaining, 0)),
+      };
+    }
+    return { id: String(st ?? ""), turns: 0 };
+  });
+}
+
+function deriveRoleTag(sp, skills) {
+  if (sp.roleTag) return sp.roleTag;
+  const sk = skills?.[sp.skillId];
+  if (!sk) return "HỖ TRỢ";
+  const parts = [];
+  if (sk.shieldAmount) parts.push("KHIÊN");
+  if (sk.healAmount) parts.push("HỒI");
+  if (sk.powerMult > 0) parts.push("ĐÁNH");
+  if (Array.isArray(sk.statuses)) {
+    for (const st of sk.statuses) {
+      if (st.id === "atk_up") parts.push("CÔNG");
+      else if (st.id === "spd_up") parts.push("TỐC");
+      else if (st.id === "blind") parts.push("MÙ");
+    }
+  }
+  return parts.length ? parts.join("+") : "HỖ TRỢ";
 }
 
 const warnedMissingHp = new Set();
@@ -42,30 +70,24 @@ function pickUnit(snap, key) {
     (typeof rawHp !== "number" || typeof rawMaxHp !== "number")
   ) {
     warnedMissingHp.add(key);
-    console.warn(`[HUD] Thiếu trường hp/maxHp kiểu số ở "${key}". Các trường hiện có:`, Object.keys(u));
+    console.warn(`[HUD] Thiếu trường hp/maxHp kiểu số ở "${key}".`, Object.keys(u));
   }
-
-  const hp = Math.round(num(rawHp, 0));
-  const maxHp = Math.max(1, Math.round(num(rawMaxHp, 100)));
-  const shield = Math.round(num(u.shield ?? u.barrier ?? u.guard, 0));
-  const energy = Math.round(num(u.energy ?? u.ep ?? u.ult ?? u.np, 0));
-  const maxEnergy = Math.max(1, Math.round(num(u.maxEnergy ?? u.epMax ?? u.maxUlt, 100)));
-  const toughness = Math.round(num(u.toughness ?? u.armor ?? u.stance, 0));
-  const maxToughness = Math.max(1, Math.round(num(u.maxToughness ?? u.armorMax ?? u.maxStance, 120)));
 
   return {
     name: u.name || (key === "boss" ? "Hộ Pháp Thiết" : "Chiến Binh Hỏa"),
-    hp,
-    maxHp,
-    shield,
-    energy,
-    maxEnergy,
-    toughness,
-    maxToughness,
+    hp: Math.round(num(rawHp, 0)),
+    maxHp: Math.max(1, Math.round(num(rawMaxHp, 100))),
+    shield: Math.round(num(u.shield ?? u.barrier ?? u.guard, 0)),
+    energy: Math.round(num(u.energy ?? u.ep ?? u.ult ?? u.np, 0)),
+    maxEnergy: Math.max(1, Math.round(num(u.maxEnergy ?? u.epMax ?? u.maxUlt, 100))),
+    toughness: Math.round(num(u.toughness ?? u.armor ?? u.stance, 0)),
+    maxToughness: Math.max(1, Math.round(num(u.maxToughness ?? u.armorMax ?? u.maxStance, 120))),
     isBroken: Boolean(u.isBroken ?? u.broken),
     breakTurns: Math.round(num(u.breakTurns, 0)),
     telegraph: Boolean(u.telegraph ?? u.charging ?? u.danger),
-    statuses: Array.isArray(u.statuses) ? u.statuses.map(normalizeStatus) : [],
+    telegraphName: u.telegraphName || "",
+    weaknesses: Array.isArray(u.weaknesses) ? u.weaknesses : [],
+    statuses: normalizeStatuses(u.statuses, u.statusDetails),
   };
 }
 
@@ -87,19 +109,13 @@ const VI = {
   HUT: "HỤT",
   MU: "MÙ",
   THANG: "THẮNG",
+  THUA: "THUA",
   NO: "NỘ",
   KHIEN: "KHIÊN",
+  CHAN: "CHẮN",
   SHIELD: "KHIÊN TRẬN",
   HEAL: "LƯU QUANG",
   BLIND: "LÔI MÙ",
-};
-
-const ST = {
-  blind: "MÙ",
-  atk_up: "TĂNG CÔNG",
-  spd_up: "TĂNG TỐC",
-  shield: "KHIÊN",
-  charged: "TỤ LỰC",
 };
 
 function formatQueueTag(id) {
@@ -108,7 +124,10 @@ function formatQueueTag(id) {
   return String(id || "").toUpperCase();
 }
 
-export function createHudLayout(root, { buildTag, supports = [] }) {
+export function createHudLayout(
+  root,
+  { buildTag, supports = [], elementLabels = {}, statuses = {}, skills = {} }
+) {
   root.innerHTML = "";
 
   const topBar = el("div", "hud-top");
@@ -131,8 +150,9 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
   const bossPanel = el("div", "unit-card boss-card");
   const bossHeader = el("div", "unit-head");
   const bossName = el("span", "unit-name", "Hộ Pháp Thiết");
-  const bossTag = el("span", "badge", "NGUY!");
+  const bossTag = el("span", "badge hidden", "NGUY!");
   bossHeader.append(bossName, bossTag);
+  const bossWeakRow = el("div", "weak-row");
   const bossHpBar = el("div", "bar hp-bar");
   const bossHpFill = el("div", "bar-fill");
   bossHpBar.appendChild(bossHpFill);
@@ -142,9 +162,18 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
   bossArmorBar.appendChild(bossArmorFill);
   const bossArmorText = el("div", "bar-text");
   const bossStatusRow = el("div", "status-row");
-  bossPanel.append(bossHeader, bossHpBar, bossHpText, bossArmorBar, bossArmorText, bossStatusRow);
+  bossPanel.append(
+    bossHeader,
+    bossWeakRow,
+    bossHpBar,
+    bossHpText,
+    bossArmorBar,
+    bossArmorText,
+    bossStatusRow
+  );
 
   const banner = el("div", "battle-banner hidden");
+  const floatLayer = el("div", "float-layer");
 
   const mainPanel = el("div", "unit-card main-card");
   const mainHeader = el("div", "unit-head");
@@ -159,25 +188,48 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
   const mainEpFill = el("div", "bar-fill");
   mainEpBar.appendChild(mainEpFill);
   const mainEpText = el("div", "bar-text");
-  mainPanel.append(mainHeader, mainHpBar, mainHpText, mainEpBar, mainEpText);
+  const mainStatusRow = el("div", "status-row");
+  mainPanel.append(
+    mainHeader,
+    mainHpBar,
+    mainHpText,
+    mainEpBar,
+    mainEpText,
+    mainStatusRow
+  );
 
   const spDock = el("div", "sp-dock");
   const spButtons = new Map();
   for (const sp of supports) {
     const btn = el("button", "sp-btn");
+    const fill = el("span", "sp-fill");
+    const topRow = el("span", "sp-top-row");
     const title = el("span", "sp-name", `${spButtons.size + 1}. ${sp.name}`);
     const meter = el("span", "sp-meter", "0%");
-    const fill = el("span", "sp-fill");
-    btn.append(fill, title, meter);
+    const role = el("span", "sp-role", deriveRoleTag(sp, skills));
+    topRow.append(title, meter);
+    btn.append(fill, topRow, role);
     spDock.appendChild(btn);
     spButtons.set(sp.id, { btn, meter, fill });
   }
 
   const cmdDock = el("div", "cmd-dock");
-  const basicBtn = el("button", "cmd-btn", "ĐÁNH THƯỜNG");
-  const skillBtn = el("button", "cmd-btn cmd-skill", "KỸ NĂNG (-1 SP)");
-  const ultBtn = el("button", "cmd-btn cmd-ult", "TUYỆT KỸ (NỘ)");
+  const basicBtn = el("button", "cmd-btn");
+  basicBtn.append(el("span", "", "ĐÁNH THƯỜNG"), el("span", "cmd-sub", "+1 SP"));
+  const skillBtn = el("button", "cmd-btn cmd-skill");
+  skillBtn.append(el("span", "", "KỸ NĂNG"), el("span", "cmd-sub", "-1 SP"));
+  const ultBtn = el("button", "cmd-btn cmd-ult");
+  ultBtn.append(el("span", "", "TUYỆT KỸ"), el("span", "cmd-sub", "NỘ"));
   cmdDock.append(basicBtn, skillBtn, ultBtn);
+
+  const endOverlay = el("div", "battle-end-overlay hidden");
+  const endCard = el("div", "end-card");
+  const endTitle = el("div", "end-title", "CHIẾN THẮNG!");
+  const endMeta = el("div", "end-meta", "");
+  const endRecord = el("div", "end-record", "");
+  const replayBtn = el("button", "btn-replay", "ĐÁNH LẠI");
+  endCard.append(endTitle, endMeta, endRecord, replayBtn);
+  endOverlay.appendChild(endCard);
 
   const logDrawer = el("aside", "log-drawer hidden");
   const logHead = el("div", "log-head");
@@ -185,14 +237,31 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
   const closeLogBtn = el("button", "btn btn-ghost", "ĐÓNG");
   logHead.append(logTitle, closeLogBtn);
   const logList = el("div", "log-list");
-  logDrawer.append(logHead, logList);
+  const logFoot = el("div", "log-foot");
+  const logFootNote = el("span", "", "Dữ liệu lưu máy");
+  const resetSaveBtn = el("button", "btn btn-ghost btn-danger", "XÓA SAVE");
+  logFoot.append(logFootNote, resetSaveBtn);
+  logDrawer.append(logHead, logList, logFoot);
 
   const rotateHint = el("div", "rotate-hint", "Xoay ngang màn hình để có góc nhìn rộng nhất.");
-  root.append(topBar, queueStrip, bossPanel, banner, mainPanel, spDock, cmdDock, logDrawer, rotateHint);
+  root.append(
+    topBar,
+    queueStrip,
+    bossPanel,
+    banner,
+    floatLayer,
+    mainPanel,
+    spDock,
+    cmdDock,
+    endOverlay,
+    logDrawer,
+    rotateHint
+  );
 
   let logOpen = false;
   let lastLogSig = "";
   let resetConfirmDeadline = 0;
+  let resetSaveConfirmDeadline = 0;
 
   function setLogOpen(next) {
     logOpen = Boolean(next);
@@ -217,18 +286,82 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
     return false;
   }
 
-  function render(snap = {}, { fps = 0, logs = [] } = {}) {
-    if (resetConfirmDeadline > 0 && performance.now() >= resetConfirmDeadline) {
+  function armResetSaveConfirm() {
+    const now = performance.now();
+    if (resetSaveConfirmDeadline > now) {
+      resetSaveConfirmDeadline = 0;
+      setText(resetSaveBtn, "XÓA SAVE");
+      resetSaveBtn.classList.remove("btn-confirm");
+      return true;
+    }
+    resetSaveConfirmDeadline = now + 3000;
+    setText(resetSaveBtn, "XÁC NHẬN?");
+    resetSaveBtn.classList.add("btn-confirm");
+    return false;
+  }
+
+  function pushFloat(side, text, kind = "dmg") {
+    if (!text) return;
+    if (floatLayer.childElementCount >= 10) {
+      floatLayer.firstElementChild?.remove();
+    }
+    const anchor = side === "boss" ? "float-boss" : side === "main" ? "float-main" : "float-center";
+    const node = el("div", `float-pop ${anchor} float-${kind}`, text);
+    const jitterX = Math.round((Math.random() - 0.5) * 34);
+    const jitterY = Math.round((Math.random() - 0.5) * 18);
+    node.style.marginLeft = `${jitterX}px`;
+    node.style.marginTop = `${jitterY}px`;
+    floatLayer.appendChild(node);
+
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      node.remove();
+    };
+    node.addEventListener("animationend", cleanup, { once: true });
+    window.setTimeout(cleanup, 1000);
+  }
+
+  function clearFloats() {
+    floatLayer.replaceChildren();
+  }
+
+  function renderStatusRow(container, list, skipIds) {
+    const filtered = list.filter((s) => s.id && !skipIds.has(s.id));
+    const sig = filtered.map((s) => `${s.id}:${s.turns}`).join("|");
+    if (container.dataset.sig === sig) return;
+    container.dataset.sig = sig;
+    container.replaceChildren(
+      ...filtered.map((s) => {
+        const def = statuses[s.id];
+        const label = def?.shortTag || def?.name || s.id;
+        let cls = "st-pill";
+        if (s.id === "control_immune") cls += " st-immune";
+        else if (def?.kind === "buff") cls += " st-buff";
+        return el("span", cls, s.turns > 0 ? `${label} ${s.turns}` : label);
+      })
+    );
+  }
+
+  function render(snap = {}, { fps = 0, logs = [], records = null } = {}) {
+    const now = performance.now();
+    if (resetConfirmDeadline > 0 && now >= resetConfirmDeadline) {
       resetConfirmDeadline = 0;
       setText(resetBtn, "ĐẶT LẠI");
       resetBtn.classList.remove("btn-confirm");
+    }
+    if (resetSaveConfirmDeadline > 0 && now >= resetSaveConfirmDeadline) {
+      resetSaveConfirmDeadline = 0;
+      setText(resetSaveBtn, "XÓA SAVE");
+      resetSaveBtn.classList.remove("btn-confirm");
     }
 
     const boss = pickUnit(snap, "boss");
     const main = pickUnit(snap, "main");
     const turnCount = Math.round(num(snap.turnCount ?? snap.turn, 1));
     const sp = Math.round(num(snap.sp ?? snap.skillPoints, 3));
-    const maxSp = Math.max(1, Math.round(num(snap.maxSp ?? snap.spMax, 5)));
+    const maxSp = Math.max(1, Math.round(num(snap.maxSp ?? snap.maxSkillPoints ?? snap.spMax, 5)));
     const outcome = snap.phase === "win" || snap.phase === "lose" ? snap.phase : "ongoing";
 
     setText(turnChip, `LƯỢT ${turnCount}`);
@@ -244,6 +377,21 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
     }
 
     setText(bossName, boss.name);
+    const weakSig = boss.weaknesses.join(",");
+    if (bossWeakRow.dataset.sig !== weakSig) {
+      bossWeakRow.dataset.sig = weakSig;
+      if (boss.weaknesses.length > 0) {
+        bossWeakRow.replaceChildren(
+          el("span", "weak-label", "YẾU:"),
+          ...boss.weaknesses.map((code) =>
+            el("span", `weak-pill weak-${code}`, elementLabels[code] || code)
+          )
+        );
+      } else {
+        bossWeakRow.replaceChildren();
+      }
+    }
+
     setWidth(bossHpFill, (boss.hp / boss.maxHp) * 100);
     setText(bossHpText, `HP ${boss.hp}/${boss.maxHp}`);
     setWidth(bossArmorFill, (boss.toughness / boss.maxToughness) * 100);
@@ -254,30 +402,36 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
         : `GIÁP ${boss.toughness}/${boss.maxToughness}`
     );
 
-    bossTag.classList.toggle("hidden", !boss.telegraph && !boss.isBroken);
-    setText(bossTag, boss.isBroken ? "VỠ GIÁP" : "NGUY!");
-
-    const statusSig = boss.statuses.map((s) => `${s.id}:${s.turns}`).join("|");
-    if (bossStatusRow.dataset.sig !== statusSig) {
-      bossStatusRow.dataset.sig = statusSig;
-      bossStatusRow.replaceChildren(
-        ...boss.statuses.map((s) => {
-          const label = ST[s.id] || s.id;
-          return el("span", "st-pill", s.turns > 0 ? `${label} ${s.turns}` : label);
-        })
-      );
+    const showBossTag = boss.telegraph || boss.isBroken;
+    bossTag.classList.toggle("hidden", !showBossTag);
+    bossTag.classList.toggle("badge-broken", boss.isBroken);
+    if (boss.isBroken) {
+      setText(bossTag, "VỠ GIÁP");
+    } else if (boss.telegraph) {
+      setText(bossTag, boss.telegraphName ? `NGUY: ${boss.telegraphName}` : "NGUY!");
     }
+
+    const bossSkip = new Set();
+    if (boss.isBroken) bossSkip.add("broken");
+    if (boss.telegraph) bossSkip.add("charged");
+    renderStatusRow(bossStatusRow, boss.statuses, bossSkip);
 
     setText(mainName, main.name);
     setWidth(mainHpFill, (main.hp / main.maxHp) * 100);
     setText(mainHpText, `HP ${main.hp}/${main.maxHp}`);
     mainShieldTag.classList.toggle("hidden", main.shield <= 0);
-    setText(mainShieldTag, `KHIÊN ${main.shield}`);
+    if (main.shield > 0) {
+      const shTurns = main.statuses.find((s) => s.id === "shield")?.turns ?? 0;
+      setText(mainShieldTag, shTurns > 0 ? `KHIÊN ${main.shield} (${shTurns}L)` : `KHIÊN ${main.shield}`);
+    }
 
     setWidth(mainEpFill, (main.energy / main.maxEnergy) * 100);
     setText(mainEpText, `NỘ ${main.energy}/${main.maxEnergy}`);
+    renderStatusRow(mainStatusRow, main.statuses, new Set(["shield"]));
 
-    const supportMap = Object.fromEntries((Array.isArray(snap.supports) ? snap.supports : []).map((s) => [s.id, s]));
+    const supportMap = Object.fromEntries(
+      (Array.isArray(snap.supports) ? snap.supports : []).map((s) => [s.id, s])
+    );
     for (const spItem of supports) {
       const slot = spButtons.get(spItem.id);
       const state = supportMap[spItem.id] || {};
@@ -297,11 +451,27 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
     skillBtn.disabled = busy || sp < 1;
     ultBtn.disabled = busy || main.energy < main.maxEnergy;
 
-    if (snap.banner) {
+    if (snap.banner && !busy) {
       setText(banner, String(snap.banner).replace(/\b[A-Z]+\b/g, (w) => VI[w] || w));
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
+    }
+
+    endOverlay.classList.toggle("hidden", !busy);
+    if (busy) {
+      const isWin = outcome === "win";
+      endCard.classList.toggle("is-lose", !isWin);
+      setText(endTitle, isWin ? "CHIẾN THẮNG!" : "THẤT BẠI");
+      setText(endMeta, `Kết thúc sau ${turnCount} lượt`);
+      if (records) {
+        setText(
+          endRecord,
+          `Thắng ${records.wins} · Thua ${records.losses} · Nhanh nhất ${records.bestTurns || "-"} lượt`
+        );
+      } else {
+        setText(endRecord, "");
+      }
     }
 
     if (logOpen) {
@@ -320,11 +490,16 @@ export function createHudLayout(root, { buildTag, supports = [] }) {
       ultBtn,
       spButtons: Object.fromEntries(spButtons),
       resetBtn,
+      replayBtn,
       logBtn,
       closeLogBtn,
       soundBtn,
+      resetSaveBtn,
     },
     armResetConfirm,
+    armResetSaveConfirm,
+    pushFloat,
+    clearFloats,
     setLogOpen,
     toggleLog,
     render,
