@@ -1036,16 +1036,18 @@ export function createActorLayer(trailBuffer = null) {
     ctx.restore();
   }
 
-  function render(ctx, snap) {
+  function render(ctx, snap, { hideMain = false, hideBoss = false } = {}) {
     const bossProfile = resolveActorProfile(boss, snap);
     const mainProfile = resolveActorProfile(main, snap);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    drawShadow(ctx, boss, bossProfile);
-    drawShadow(ctx, main, mainProfile);
-    drawGroundBackFx(ctx, main, mainProfile);
-    drawActor(ctx, boss, snap, snap?.boss, snap?.hitFlash?.boss || 0, bossProfile);
-    drawActor(ctx, main, snap, snap?.main, snap?.hitFlash?.main || 0, mainProfile);
+    if (!hideBoss) drawShadow(ctx, boss, bossProfile);
+    if (!hideMain) {
+      drawShadow(ctx, main, mainProfile);
+      drawGroundBackFx(ctx, main, mainProfile);
+    }
+    if (!hideBoss) drawActor(ctx, boss, snap, snap?.boss, snap?.hitFlash?.boss || 0, bossProfile);
+    if (!hideMain) drawActor(ctx, main, snap, snap?.main, snap?.hitFlash?.main || 0, mainProfile);
     ctx.restore();
   }
 
