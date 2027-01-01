@@ -72,3 +72,37 @@ export const BOSS_UNIT = Object.freeze({
   recoverToughness: 120,
   pattern: Object.freeze(["boss_strike", "boss_charge", "boss_slam"]),
 });
+
+export const BOSS_2_UNIT = Object.freeze({
+  id: "boss", // Giữ id "boss" để khớp hàng lượt, float-pop và lớp vẽ hiện tại
+  name: "Ảnh Lôi Sát",
+  element: "spark",
+  color: "#a78bfa",
+  weaknesses: Object.freeze(["ember"]),
+  hp: 2100,
+  maxHp: 2100,
+  def: 65,
+  atk: 116,
+  spd: 116,
+  maxToughness: 90,
+  breakMult: 1.65,
+  recoverToughness: 90,
+  pattern: Object.freeze(["boss2_slash", "boss2_charge", "boss2_blitz"]),
+});
+
+export const STAGES = Object.freeze([
+  Object.freeze({
+    id: "boss_1",
+    label: "MÀN 1",
+    tagline: "Chậm · Giáp dày · Yếu Long/Lôi",
+    unlockAfter: null,
+    boss: BOSS_UNIT,
+  }),
+  Object.freeze({
+    id: "boss_2",
+    label: "MÀN 2",
+    tagline: "Nhanh · Mỏng · Nạp đòn rát",
+    unlockAfter: null, // Đổi thành "boss_1" khi muốn thắng Màn 1 mới mở
+    boss: BOSS_2_UNIT,
+  }),
+]);
