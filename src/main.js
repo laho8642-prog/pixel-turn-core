@@ -185,7 +185,7 @@ function bindBattleFxEvents({
     }
 
     if (snap.boss.hp < prevBossHp) {
-      if (suppressBossHitUntil > performance.now()) {
+      if (suppressBossHitUntil > performance.now() || fxOverlay.isUltPlaying()) {
         suppressBossHitUntil = 0;
       } else {
         actorLayer.playAttack("main", mainDef.color || "#22c55e");
@@ -283,12 +283,7 @@ function bindBattleFxEvents({
   });
 
   handlers.set(BATTLE_EVENTS.ULT_START, (p = {}) => {
-    suppressBossHitUntil = performance.now() + 1000;
-    actorLayer.playAttack("main", "#facc15");
-    actorLayer.playHit("boss", {
-      isBroken: Boolean(engine.getSnapshot()?.boss?.isBroken),
-      isHeavy: true,
-    });
+    suppressBossHitUntil = performance.now() + 4500;
     fxOverlay.triggerUltCutscene();
     const ultName = SKILLS[p.skillId || mainDef.skills.ult]?.name || "Tuyệt kỹ";
     pushLog(`Tung Nộ: ${ultName}!`);
@@ -444,22 +439,22 @@ function bootStage5() {
 
   bindInputHandlers(hud.elements, {
     onBasic: () => {
-      if (hud.isStageOpen()) return;
+      if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
       audio.playTap("basic");
       engine.playerBasic();
     },
     onSkill: () => {
-      if (hud.isStageOpen()) return;
+      if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
       audio.playTap("skill");
       engine.playerSkill();
     },
     onUlt: () => {
-      if (hud.isStageOpen()) return;
+      if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
       audio.playTap("ult");
       engine.queueUlt();
     },
     onSupport: (id) => {
-      if (hud.isStageOpen()) return;
+      if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
       audio.playTap("skill");
       engine.queueSupport(id);
     },
@@ -482,11 +477,13 @@ function bootStage5() {
       renderHudNow();
     },
     onToggleStages: () => {
+      if (fxOverlay.isUltPlaying()) return;
       audio.playTap("ui");
       hud.toggleStage();
       renderHudNow();
     },
     onOpenStages: () => {
+      if (fxOverlay.isUltPlaying()) return;
       audio.playTap("ui");
       hud.setStageOpen(true);
       renderHudNow();
