@@ -317,7 +317,10 @@ function bootStage6C() {
   const bgLayer = createBgLayer(W, H);
   const trailBuffer = createTrailBuffer(W, H);
   const actorLayer = createActorLayer(trailBuffer);
-  const fxOverlay = createFxOverlay(W, H);
+  const fxOverlay = createFxOverlay(W, H, {
+    onUltImpact: () => engine.commitPendingUlt(),
+  });
+
   fxOverlay.setUltTheme(activeLineup.mainDef.rosterId);
 
   let fps = 0;
