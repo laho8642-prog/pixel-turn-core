@@ -21,6 +21,7 @@ export const SUPPORT_UNITS = Object.freeze([
   Object.freeze({
     id: "shield",
     name: "Khiên Trận",
+    roleTag: "KHIÊN+CÔNG",
     element: "guard",
     color: "#38bdf8",
     skillId: "sp_shield_buff",
@@ -32,6 +33,7 @@ export const SUPPORT_UNITS = Object.freeze([
   Object.freeze({
     id: "heal",
     name: "Lưu Quang",
+    roleTag: "HỒI+TỐC",
     element: "frost",
     color: "#34d399",
     skillId: "sp_heal_haste",
@@ -43,6 +45,7 @@ export const SUPPORT_UNITS = Object.freeze([
   Object.freeze({
     id: "blind",
     name: "Lôi Mù",
+    roleTag: "ĐÁNH+MÙ",
     element: "spark",
     color: "#a78bfa",
     skillId: "sp_spark_blind",
@@ -66,6 +69,6 @@ export const BOSS_UNIT = Object.freeze({
   spd: 96,
   maxToughness: 120,
   breakMult: 1.5,
-  recoverToughness: 60,
+  recoverToughness: 120,
   pattern: Object.freeze(["boss_strike", "boss_charge", "boss_slam"]),
 });
