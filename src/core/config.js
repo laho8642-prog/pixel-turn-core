@@ -1,5 +1,5 @@
 export const CONFIG = Object.freeze({
-  build: "t5.c",
+  build: "t5.c2",
 
   display: Object.freeze({
     logicalWidth: 480,
