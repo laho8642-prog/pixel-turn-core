@@ -28,10 +28,10 @@ export const CONFIG = Object.freeze({
 
   supportCharge: Object.freeze({
     maxCharge: 100,
-    baseTurnGain: 12,
-    onMainBasic: 22,
-    onMainSkill: 32,
-    onMainBreak: 18,
+    baseTurnGain: 8,   // cũ 12
+    onMainBasic: 14,   // cũ 22
+    onMainSkill: 20,   // cũ 32
+    onMainBreak: 12,   // cũ 18
   }),
 
   dev: Object.freeze({
