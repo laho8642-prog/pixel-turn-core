@@ -119,6 +119,7 @@ export function createHudLayout(
     roster = [],
     stages = [],
     onSelectMain = null,
+    onNextStage = null,
   }
 ) {
   root.innerHTML = "";
@@ -201,15 +202,75 @@ export function createHudLayout(
     const sp = supports[i];
     const btn = el("button", "sp-btn");
     const fill = el("span", "sp-fill");
+
+    const content = el("span", "sp-content");
+    content.style.position = "relative";
+    content.style.zIndex = "1";
+    content.style.display = "flex";
+    content.style.alignItems = "center";
+    content.style.gap = "4px";
+    content.style.width = "100%";
+    content.style.minWidth = "0";
+    content.style.pointerEvents = "none";
+
+    const icon = document.createElement("img");
+    icon.className = "sp-icon";
+    icon.src = sp.sprite || "";
+    icon.alt = sp.name || "SP";
+    icon.loading = "eager";
+    icon.decoding = "async";
+    icon.style.width = "22px";
+    icon.style.height = "22px";
+    icon.style.flexShrink = "0";
+    icon.style.objectFit = "contain";
+    icon.style.imageRendering = "pixelated";
+    icon.style.transform = "scaleX(-1)"; // Xoay mặt vào sân đấu bên phải
+    icon.style.filter = "drop-shadow(0 1px 1px rgba(0, 0, 0, 0.72))";
+    icon.style.pointerEvents = "none";
+    if (!sp.sprite) icon.style.display = "none";
+
+    const info = el("span", "sp-info");
+    info.style.display = "flex";
+    info.style.flexDirection = "column";
+    info.style.flex = "1";
+    info.style.minWidth = "0";
+    info.style.gap = "1px";
+    info.style.textAlign = "left";
+
     const topRow = el("span", "sp-top-row");
+    topRow.style.width = "100%";
+    topRow.style.minWidth = "0";
+    topRow.style.gap = "3px";
+
     const title = el("span", "sp-name", `${i + 1}. ${sp.name}`);
+    title.style.overflow = "hidden";
+    title.style.textOverflow = "ellipsis";
+    title.style.whiteSpace = "nowrap";
+
     const meter = el("span", "sp-meter", "0%");
+    meter.style.flexShrink = "0";
+
     const role = el("span", "sp-role", deriveRoleTag(sp, skills));
+    role.style.overflow = "hidden";
+    role.style.textOverflow = "ellipsis";
+    role.style.whiteSpace = "nowrap";
+
     topRow.append(title, meter);
-    btn.append(fill, topRow, role);
+    info.append(topRow, role);
+    content.append(icon, info);
+    btn.append(fill, content);
     spDock.appendChild(btn);
 
-    const slotRef = { btn, meter, fill, title, role, lastColor: "" };
+    const slotRef = {
+      btn,
+      meter,
+      fill,
+      icon,
+      title,
+      role,
+      lastColor: "",
+      lastSprite: sp.sprite || "",
+    };
     spButtons.set(sp.id, slotRef);
     spSlots.push(slotRef);
   }
@@ -251,9 +312,21 @@ export function createHudLayout(
   const endMeta = el("div", "end-meta", "");
   const endRecord = el("div", "end-record", "");
   const endActions = el("div", "end-actions");
+  endActions.style.flexWrap = "wrap";
+  endActions.style.justifyContent = "center";
+
+  const endNextBtn = el("button", "btn-replay btn-next-stage hidden", "MÀN KẾ →");
+  endNextBtn.type = "button";
+  endNextBtn.style.background = "linear-gradient(135deg, #22c55e, #16a34a)";
+  endNextBtn.style.color = "#022c22";
+  endNextBtn.style.borderColor = "#4ade80";
+  endNextBtn.addEventListener("click", () => {
+    if (typeof onNextStage === "function") onNextStage();
+  });
+
   const replayBtn = el("button", "btn-replay", "ĐÁNH LẠI");
   const endStageBtn = el("button", "btn-replay btn-end-stage", "ĐỘI / MÀN");
-  endActions.append(replayBtn, endStageBtn);
+  endActions.append(endNextBtn, replayBtn, endStageBtn);
   endCard.append(endTitle, endMeta, endRecord, endActions);
   endOverlay.appendChild(endCard);
 
@@ -538,6 +611,7 @@ export function createHudLayout(
       logs = [],
       records = null,
       stageLabel = "",
+      nextStageLabel = "",
       activeMainId = "",
       getStageInfo = null,
     } = {}
@@ -630,7 +704,7 @@ export function createHudLayout(
     setText(mainEpText, `NỘ ${main.energy}/${main.maxEnergy}`);
     renderStatusRow(mainStatusRow, main.statuses, new Set(["shield"]));
 
-    // Cập nhật động nội dung 3 slot Support theo snap.supports[0..2]
+    // Cập nhật động nội dung + icon 3 slot Support theo snap.supports[0..2]
     const curSupports = Array.isArray(snap.supports) ? snap.supports : [];
     for (let i = 0; i < spSlots.length; i += 1) {
       const slot = spSlots[i];
@@ -638,6 +712,17 @@ export function createHudLayout(
       if (!slot || !state) continue;
       setText(slot.title, `${i + 1}. ${state.name || "SP"}`);
       setText(slot.role, deriveRoleTag(state, skills));
+      const sprite = state.sprite || "";
+      if (slot.lastSprite !== sprite) {
+        slot.lastSprite = sprite;
+        if (sprite) {
+          slot.icon.src = sprite;
+          slot.icon.alt = state.name || "SP";
+          slot.icon.style.display = "";
+        } else {
+          slot.icon.style.display = "none";
+        }
+      }
       const color = state.color || "#38bdf8";
       if (slot.lastColor !== color) {
         slot.lastColor = color;
@@ -668,6 +753,11 @@ export function createHudLayout(
     endOverlay.classList.toggle("hidden", !busy);
     if (busy) {
       const isWin = outcome === "win";
+      const showNext = isWin && Boolean(nextStageLabel);
+      endNextBtn.classList.toggle("hidden", !showNext);
+      endNextBtn.disabled = !showNext;
+      if (showNext) setText(endNextBtn, `${nextStageLabel} →`);
+
       endCard.classList.toggle("is-lose", !isWin);
       setText(endTitle, isWin ? "CHIẾN THẮNG!" : "THẤT BẠI");
       setText(
@@ -776,4 +866,4 @@ export function createHudLayout(
     isStageOpen,
     render,
   });
-} 
+}
