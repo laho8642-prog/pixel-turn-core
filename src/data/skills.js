@@ -102,4 +102,32 @@ export const SKILLS = Object.freeze({
     powerMult: 2.35,
     consumesStatus: "charged",
   }),
+
+  boss2_slash: Object.freeze({
+    id: "boss2_slash",
+    name: "Lôi Trảm",
+    slot: "enemy",
+    element: "spark",
+    target: "main",
+    powerMult: 1.1,
+  }),
+  boss2_charge: Object.freeze({
+    id: "boss2_charge",
+    name: "Tụ Lôi Kích",
+    slot: "enemy",
+    element: "spark",
+    target: "self",
+    powerMult: 0,
+    telegraphDanger: true,
+    statuses: Object.freeze([Object.freeze({ id: "charged", duration: 1 })]),
+  }),
+  boss2_blitz: Object.freeze({
+    id: "boss2_blitz",
+    name: "Chớp Sát",
+    slot: "enemy",
+    element: "spark",
+    target: "main",
+    powerMult: 2.25,
+    consumesStatus: "charged",
+  }),
 });
