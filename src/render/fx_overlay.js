@@ -22,7 +22,7 @@ export function createFxOverlay(width = 480, height = 270) {
   let hitStopTime = 0;
 
   let ultTimer = 0;
-  const ultDuration = 0.88;
+  const ultDuration = 2.2;
 
   let cutInTimer = 0;
   const cutInDuration = 0.42;
@@ -50,9 +50,9 @@ export function createFxOverlay(width = 480, height = 270) {
   function triggerUltCutscene() {
     ultTimer = ultDuration;
     flashColor = "#4ade80";
-    flashAlpha = 0.28;
+    flashAlpha = 0.22;
     triggerHitStop(0.1);
-    triggerShake(8, 0.34);
+    triggerShake(8.5, 0.55);
   }
 
   function triggerSupportCutIn(id) {
@@ -194,109 +194,156 @@ export function createFxOverlay(width = 480, height = 270) {
     ctx.restore();
   }
 
+  function drawRayquazaEyeCut(ctx, progress) {
+    const bandY = Math.round(height * 0.34);
+    const bandH = 82;
+    const slideX = Math.round((progress - 0.5) * 44);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, bandY, width, bandH);
+    ctx.clip();
+
+    ctx.fillStyle = "#041412";
+    ctx.fillRect(0, bandY, width, bandH);
+
+    // Viền mây sáng kiểu ngược sáng trăng
+    ctx.fillStyle = "rgba(186, 230, 253, 0.16)";
+    for (let i = 0; i < 6; i += 1) {
+      const cx = ((i * 110 - Math.round(progress * 180)) % (width + 140)) - 70;
+      ctx.fillRect(cx, bandY + 8 + (i % 3) * 18, 96, 10);
+    }
+
+    // Dải đầu/mắt Rayquaza tối giản 2D
+    const headX = Math.round(width * 0.44 + slideX);
+    ctx.fillStyle = "#0f766e";
+    ctx.fillRect(headX - 96, bandY + 20, 192, 42);
+    ctx.fillStyle = "#1db363";
+    ctx.fillRect(headX - 74, bandY + 26, 148, 28);
+
+    // Vệt vàng đặc trưng
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(headX - 52, bandY + 24, 18, 32);
+    ctx.fillRect(headX + 18, bandY + 24, 14, 32);
+
+    // Mắt rực sáng
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(headX + 38, bandY + 35, 22, 8);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(headX + 44, bandY + 37, 10, 4);
+
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(0, bandY, width, 2);
+    ctx.fillRect(0, bandY + bandH - 2, width, 2);
+    ctx.restore();
+  }
+
   function drawUltCutscene(ctx) {
     if (ultTimer <= 0) return;
     const t = 1 - ultTimer / ultDuration;
-    const bandTarget = t < 0.2 ? t / 0.2 : t > 0.84 ? (1 - t) / 0.16 : 1;
+    const bandTarget = t < 0.1 ? t / 0.1 : t > 0.92 ? (1 - t) / 0.08 : 1;
     const bandH = Math.round(Math.max(0, bandTarget) * 32);
 
     ctx.save();
-    // 1. Nền tối vũ trụ nhẹ để vệt sáng vàng-lục bật rõ như Video 3
-    const dimAlpha = t < 0.18 ? (t / 0.18) * 0.58 : t > 0.82 ? ((1 - t) / 0.18) * 0.58 : 0.58;
-    ctx.fillStyle = `rgba(2, 10, 14, ${dimAlpha.toFixed(2)})`;
+    // Nền tối vũ trụ + trăng ngược sáng (Cảnh 1 xuyên suốt tới trước lúc bùng nổ)
+    const dimAlpha = t < 0.12 ? (t / 0.12) * 0.86 : t > 0.9 ? ((1 - t) / 0.1) * 0.86 : 0.86;
+    ctx.fillStyle = `rgba(3, 10, 16, ${dimAlpha.toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
 
-    // Dải điện ảnh đen-lục + viền vàng Rayquaza
-    ctx.fillStyle = "rgba(4, 14, 10, 0.94)";
+    const moonX = Math.round(width * 0.72);
+    const moonY = Math.round(height * 0.34);
+    ctx.fillStyle = "rgba(224, 242, 254, 0.14)";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(254, 249, 195, 0.88)";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mây cuộn ngang
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    for (let i = 0; i < 6; i += 1) {
+      const mx = Math.round(((t * 360 + i * 105) % (width + 160)) - 160);
+      const my = bandH + 18 + (i % 4) * 44;
+      ctx.fillRect(mx, my, 126, 12);
+    }
+
+    // Dải điện ảnh đen-lục + viền vàng
+    ctx.fillStyle = "rgba(4, 14, 10, 0.96)";
     ctx.fillRect(0, 0, width, bandH);
     ctx.fillRect(0, height - bandH, width, bandH);
-    ctx.fillStyle = "#4ade80";
-    ctx.fillRect(0, bandH - 3, width, 1);
-    ctx.fillRect(0, height - bandH + 2, width, 1);
     ctx.fillStyle = "#facc15";
     ctx.fillRect(0, bandH - 2, width, 2);
     ctx.fillRect(0, height - bandH, width, 2);
 
-    // Tia gió tốc độ
-    if (t >= 0.08 && t < 0.86) {
-      for (let i = 0; i < 8; i += 1) {
-        const sy = bandH + 10 + i * 24;
-        const sx = Math.round(((t * 820 + i * 76) % (width + 140)) - 140);
-        ctx.fillStyle =
-          i % 3 === 0
-            ? "rgba(250, 204, 21, 0.38)"
-            : i % 2 === 0
-              ? "rgba(74, 222, 128, 0.42)"
-              : "rgba(214, 40, 57, 0.28)";
-        ctx.fillRect(sx, sy, 104, 2);
-      }
-    }
-
-    if (t < 0.26) {
-      // Nhịp 1 (0.00–0.22s): Tụ quang xanh ngọc + dải cắt ngang
-      const p = t / 0.26;
-      const r1 = Math.round(12 + (1 - p) * 44);
+    if (t < 0.25) {
+      // Cảnh 1 (0.00–0.55s): Tụ quang xanh ngọc + vòng xoáy
+      const p = t / 0.25;
+      const r1 = Math.round(14 + (1 - p) * 52);
       ctx.strokeStyle = "rgba(29, 179, 99, 0.95)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, r1, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.9)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, Math.max(6, Math.round(r1 * 0.6)), p * 4, p * 4 + Math.PI * 1.4);
-      ctx.stroke();
-
       ctx.fillStyle = "#fef08a";
       ctx.beginPath();
-      ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, Math.max(4, Math.round(p * 11)), 0, Math.PI * 2);
+      ctx.arc(MAIN_MOUTH.x, MAIN_MOUTH.y, Math.max(5, Math.round(p * 14)), 0, Math.PI * 2);
       ctx.fill();
-    } else if (t < 0.58) {
-      // Nhịp 2 (0.22–0.50s): Vệt sáng vàng–lục–đỏ xé chéo góc màn hình
-      const strikeT = Math.min(1, (t - 0.26) / 0.32);
-      const startX = 48;
-      const startY = bandH + 2;
-      const headX = Math.round(startX + (BOSS_CENTER.x + 92 - startX) * strikeT);
-      const headY = Math.round(startY + (BOSS_CENTER.y + 44 - startY) * strikeT);
+    } else if (t < 0.52) {
+      // Cảnh 2 (0.55–1.15s): Cận cảnh đầu/mắt Rayquaza trượt ngang
+      drawRayquazaEyeCut(ctx, (t - 0.25) / 0.27);
+    } else if (t < 0.78) {
+      // Cảnh 3 (1.15–1.72s): Tia rồng đỏ–lục–vàng xé chéo xuống Boss
+      const strikeT = (t - 0.52) / 0.26;
+      const startX = 36;
+      const startY = bandH + 4;
+      const headX = Math.round(startX + (BOSS_CENTER.x + 96 - startX) * strikeT);
+      const headY = Math.round(startY + (BOSS_CENTER.y + 46 - startY) * strikeT);
 
       ctx.lineCap = "round";
       ctx.strokeStyle = "#d62839";
-      ctx.lineWidth = 26;
+      ctx.lineWidth = 30;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(headX, headY);
       ctx.stroke();
 
       ctx.strokeStyle = "#1db363";
-      ctx.lineWidth = 15;
+      ctx.lineWidth = 18;
       ctx.stroke();
 
       ctx.strokeStyle = "#fef08a";
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 7;
       ctx.stroke();
     } else {
-      // Nhịp 3 & 4 (0.50–0.88s): Tia chớp chữ thập (+) chói sáng + vòng chấn động
-      const burstT = Math.min(1, (t - 0.58) / 0.3);
+      // Cảnh 4 (1.72–2.20s): Tia chớp chữ thập (+) chói sáng + vòng chấn động
+      const burstT = (t - 0.78) / 0.22;
       const fade = Math.max(0, 1 - burstT);
-      const arm = 24 + burstT * 110;
+      const arm = 28 + burstT * 124;
 
-      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm, 14 * fade + 2, "#4ade80", fade * 0.7);
-      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm * 0.85, 6 * fade + 1, "#fef08a", fade);
+      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm, 16 * fade + 2, "#4ade80", fade * 0.75);
+      drawCrossStar(ctx, BOSS_CENTER.x, BOSS_CENTER.y, arm * 0.88, 7 * fade + 1, "#fef08a", fade);
 
       ctx.strokeStyle = `rgba(254, 240, 138, ${fade.toFixed(2)})`;
       ctx.lineWidth = Math.max(1, Math.round(4 * fade));
       ctx.beginPath();
-      ctx.ellipse(BOSS_CENTER.x, BOSS_CENTER.y, 18 + burstT * 64, 12 + burstT * 38, 0, 0, Math.PI * 2);
+      ctx.ellipse(BOSS_CENTER.x, BOSS_CENTER.y, 20 + burstT * 72, 12 + burstT * 42, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const label = t < 0.26 ? "TRIỆU HỒI THIÊN KHÔNG..." : "HỌA LONG ĐIỂM TÌNH";
+    const label =
+      t < 0.25
+        ? "TRIỆU HỒI THIÊN KHÔNG..."
+        : t < 0.52
+          ? "ĐỒNG TỬ KHAI MỞ"
+          : "HỌA LONG ĐIỂM TÌNH";
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#04120d";
     ctx.fillText(label, width * 0.5 + 1, height - bandH - 9);
-    ctx.fillStyle = t < 0.26 ? "#5be393" : "#fef08a";
+    ctx.fillStyle = t < 0.52 ? "#5be393" : "#fef08a";
     ctx.fillText(label, width * 0.5, height - bandH - 10);
     ctx.restore();
   }
