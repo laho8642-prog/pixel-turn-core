@@ -106,7 +106,15 @@ function formatQueueTag(id) {
 
 export function createHudLayout(
   root,
-  { buildTag, supports = [], elementLabels = {}, statuses = {}, skills = {}, mainUnit = {} }
+  {
+    buildTag,
+    supports = [],
+    elementLabels = {},
+    statuses = {},
+    skills = {},
+    mainUnit = {},
+    stages = [],
+  }
 ) {
   root.innerHTML = "";
 
@@ -118,11 +126,12 @@ export function createHudLayout(
   statusGroup.append(turnChip, phaseChip, spChip);
 
   const actionGroup = el("div", "hud-action-group");
+  const stageBtn = el("button", "btn btn-stage", stages[0]?.label || "MÀN 1");
   const logBtn = el("button", "btn btn-ghost", "NHẬT KÝ");
   const resetBtn = el("button", "btn btn-ghost btn-danger", "ĐẶT LẠI");
   const soundBtn = el("button", "btn btn-ghost", "ÂM BẬT");
   const fpsChip = el("span", "chip chip-fps", "60FPS");
-  actionGroup.append(logBtn, resetBtn, soundBtn, fpsChip);
+  actionGroup.append(stageBtn, logBtn, resetBtn, soundBtn, fpsChip);
   topBar.append(statusGroup, actionGroup);
 
   const queueStrip = el("div", "hud-queue");
@@ -227,9 +236,48 @@ export function createHudLayout(
   const endTitle = el("div", "end-title", "CHIẾN THẮNG!");
   const endMeta = el("div", "end-meta", "");
   const endRecord = el("div", "end-record", "");
+  const endActions = el("div", "end-actions");
   const replayBtn = el("button", "btn-replay", "ĐÁNH LẠI");
-  endCard.append(endTitle, endMeta, endRecord, replayBtn);
+  const endStageBtn = el("button", "btn-replay btn-end-stage", "CHỌN MÀN");
+  endActions.append(replayBtn, endStageBtn);
+  endCard.append(endTitle, endMeta, endRecord, endActions);
   endOverlay.appendChild(endCard);
+
+  const stageOverlay = el("div", "stage-overlay hidden");
+  const stageModal = el("div", "stage-modal");
+  const stageHead = el("div", "stage-head");
+  const stageTitle = el("span", "stage-title", "CHỌN MÀN");
+  const closeStageBtn = el("button", "btn btn-ghost", "ĐÓNG");
+  stageHead.append(stageTitle, closeStageBtn);
+
+  const stageGrid = el("div", "stage-grid");
+  const stageButtons = new Map();
+  for (const st of stages) {
+    const boss = st.boss || {};
+    const card = el("button", "stage-card");
+    const top = el("div", "stage-card-top");
+    const label = el("span", "stage-card-label", st.label || st.id);
+    const badge = el("span", "stage-card-badge", "MỞ");
+    top.append(label, badge);
+
+    const bossTitle = el("div", "stage-card-boss", boss.name || "Boss");
+    const tagline = el("div", "stage-card-tag", st.tagline || "");
+    const weakRow = el("div", "weak-row");
+    if (Array.isArray(boss.weaknesses) && boss.weaknesses.length > 0) {
+      weakRow.append(
+        el("span", "weak-label", "YẾU:"),
+        ...boss.weaknesses.map((code) =>
+          el("span", `weak-pill weak-${code}`, elementLabels[code] || code)
+        )
+      );
+    }
+    const recLine = el("div", "stage-card-rec", "");
+    card.append(top, bossTitle, tagline, weakRow, recLine);
+    stageGrid.appendChild(card);
+    stageButtons.set(st.id, { btn: card, badge, recLine, stage: st });
+  }
+  stageModal.append(stageHead, stageGrid);
+  stageOverlay.appendChild(stageModal);
 
   const logDrawer = el("aside", "log-drawer hidden");
   const logHead = el("div", "log-head");
@@ -254,18 +302,45 @@ export function createHudLayout(
     spDock,
     cmdDock,
     endOverlay,
+    stageOverlay,
     logDrawer,
     rotateHint
   );
 
   let logOpen = false;
+  let stageOpen = false;
   let lastLogSig = "";
+  let lastStageSig = "";
   let resetConfirmDeadline = 0;
   let resetSaveConfirmDeadline = 0;
+
+  function setStageOpen(next) {
+    stageOpen = Boolean(next);
+    stageOverlay.classList.toggle("hidden", !stageOpen);
+    if (stageOpen) {
+      lastStageSig = "";
+      if (logOpen) {
+        logOpen = false;
+        logDrawer.classList.add("hidden");
+      }
+    }
+  }
+
+  function toggleStage() {
+    setStageOpen(!stageOpen);
+  }
+
+  function isStageOpen() {
+    return stageOpen;
+  }
 
   function setLogOpen(next) {
     logOpen = Boolean(next);
     logDrawer.classList.toggle("hidden", !logOpen);
+    if (logOpen && stageOpen) {
+      stageOpen = false;
+      stageOverlay.classList.add("hidden");
+    }
   }
 
   function toggleLog() {
@@ -344,7 +419,10 @@ export function createHudLayout(
     );
   }
 
-  function render(snap = {}, { fps = 0, logs = [], records = null } = {}) {
+  function render(
+    snap = {},
+    { fps = 0, logs = [], records = null, stageLabel = "", getStageInfo = null } = {}
+  ) {
     const now = performance.now();
     if (resetConfirmDeadline > 0 && now >= resetConfirmDeadline) {
       resetConfirmDeadline = 0;
@@ -356,6 +434,8 @@ export function createHudLayout(
       setText(resetSaveBtn, "XÓA SAVE");
       resetSaveBtn.classList.remove("btn-confirm");
     }
+
+    if (stageLabel) setText(stageBtn, stageLabel);
 
     const boss = pickUnit(snap, "boss");
     const main = pickUnit(snap, "main");
@@ -463,7 +543,12 @@ export function createHudLayout(
       const isWin = outcome === "win";
       endCard.classList.toggle("is-lose", !isWin);
       setText(endTitle, isWin ? "CHIẾN THẮNG!" : "THẤT BẠI");
-      setText(endMeta, `Kết thúc sau ${turnCount} lượt`);
+      setText(
+        endMeta,
+        stageLabel
+          ? `${stageLabel} · ${boss.name} · ${turnCount} lượt`
+          : `Kết thúc sau ${turnCount} lượt`
+      );
       if (records) {
         setText(
           endRecord,
@@ -471,6 +556,40 @@ export function createHudLayout(
         );
       } else {
         setText(endRecord, "");
+      }
+    }
+
+    if (stageOpen && typeof getStageInfo === "function") {
+      const infos = [];
+      const sigParts = [];
+      for (const st of stages) {
+        const info = getStageInfo(st);
+        infos.push({ st, info });
+        sigParts.push(
+          `${st.id}:${info.active ? 1 : 0}:${info.unlocked ? 1 : 0}:${info.wins}:${info.losses}:${info.bestTurns}`
+        );
+      }
+      const sig = sigParts.join("|");
+      if (sig !== lastStageSig) {
+        lastStageSig = sig;
+        for (const { st, info } of infos) {
+          const ref = stageButtons.get(st.id);
+          if (!ref) continue;
+          ref.btn.disabled = !info.unlocked;
+          ref.btn.classList.toggle("is-active", Boolean(info.active));
+          ref.btn.classList.toggle("is-locked", !info.unlocked);
+          if (!info.unlocked) {
+            setText(ref.badge, "KHÓA");
+            const reqLabel = stages.find((x) => x.id === st.unlockAfter)?.label || st.unlockAfter;
+            setText(ref.recLine, `Thắng ${reqLabel} để mở khóa`);
+          } else {
+            setText(ref.badge, info.active ? "ĐANG CHỌN" : info.wins > 0 ? "ĐÃ THẮNG" : "MỞ");
+            setText(
+              ref.recLine,
+              `Thắng ${info.wins} · Thua ${info.losses} · Nhanh nhất ${info.bestTurns || "-"} lượt`
+            );
+          }
+        }
       }
     }
 
@@ -491,6 +610,13 @@ export function createHudLayout(
       spButtons: Object.fromEntries(spButtons),
       resetBtn,
       replayBtn,
+      endStageBtn,
+      stageBtn,
+      closeStageBtn,
+      stageOverlay,
+      stageButtons: Object.fromEntries(
+        Array.from(stageButtons.entries()).map(([id, ref]) => [id, ref.btn])
+      ),
       logBtn,
       closeLogBtn,
       soundBtn,
@@ -502,6 +628,10 @@ export function createHudLayout(
     clearFloats,
     setLogOpen,
     toggleLog,
+    setStageOpen,
+    toggleStage,
+    isStageOpen,
     render,
   });
-}
+      
+  
