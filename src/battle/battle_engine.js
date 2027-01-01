@@ -21,7 +21,8 @@ export const PHASE = Object.freeze({
   LOSE: "lose",
 });
 
-const DURATION = Object.freeze({ main: 0.55, boss: 0.6, sp: 0.45, ult: 0.85 });
+// DURATION.ult rút gọn vì nhịp nổ + bảng dame đã giữ trong cutscene trước khi engine đếm tiếp
+const DURATION = Object.freeze({ main: 0.55, boss: 0.6, sp: 0.45, ult: 0.38 });
 
 function toStatusDetails(statusMap) {
   return Object.entries(statusMap || {}).map(([id, entry]) => ({
@@ -49,6 +50,7 @@ export function createBattleEngine({
     boss: null,
     supports: [],
     activeAction: null,
+    pendingUlt: null,
     actionTimer: 0,
     resumeMode: "advance",
     banner: "",
@@ -203,6 +205,7 @@ export function createBattleEngine({
     preserveRemainingQueue();
     s.phase = outcome;
     s.activeAction = null;
+    s.pendingUlt = null;
     s.actionTimer = 0;
     s.banner = outcome === PHASE.WIN ? "THẮNG!" : "THUA!";
     s.lastResult = outcome;
@@ -256,6 +259,19 @@ export function createBattleEngine({
     return parts.join(" · ") || skill.name || skill.id;
   }
 
+  // Two-Phase Commit: chỉ chốt máu, giáp, hồi/khiên/mù đúng tại khung va chạm của cutscene
+  function commitPendingUlt() {
+    const pending = s.pendingUlt;
+    if (!pending) return false;
+    s.pendingUlt = null; // Idempotency guard: xóa trước khi thực thi để không bao giờ trừ lặp
+    if (s.phase !== PHASE.RESOLVING) return false;
+    const skill = SKILLS[pending.skillId];
+    if (!skill) return false;
+    const note = executeSkill(s.main, skill);
+    s.banner = `${skill.name}! ${note}`;
+    return true;
+  }
+
   function startMainAction(skillId) {
     const skill = SKILLS[skillId];
     if (s.phase !== PHASE.PLAYER_TURN || !skill) return { ok: false, reason: "busy" };
@@ -293,12 +309,17 @@ export function createBattleEngine({
       s.phase = PHASE.RESOLVING;
       s.activeAction = { kind: "ult", id: skill.id, actor: s.main };
       s.actionTimer = DURATION.ult;
+      s.pendingUlt = {
+        skillId: skill.id,
+        casterId: s.main.id,
+        rosterId: s.main.rosterId,
+      };
+      s.banner = `${skill.name}!`;
       emit(BATTLE_EVENTS.ULT_START, {
         casterId: s.main.id,
         rosterId: s.main.rosterId,
         skillId: skill.id,
       });
-      s.banner = `${skill.name}! ${executeSkill(s.main, skill)}`;
       return true;
     }
 
@@ -418,6 +439,7 @@ export function createBattleEngine({
     s.turnCount = 1;
     s.skillPoints = CONFIG.battle.startSkillPoints;
     s.activeAction = null;
+    s.pendingUlt = null;
     s.actionTimer = 0;
     s.resumeMode = "advance";
     s.banner = "TRẬN MỚI - LƯỢT 1";
@@ -489,7 +511,11 @@ export function createBattleEngine({
     s.hitFlash.boss = Math.max(0, s.hitFlash.boss - dt);
     if (s.phase !== PHASE.RESOLVING) return;
     s.actionTimer -= dt;
-    if (s.actionTimer <= 0) afterResolved();
+    if (s.actionTimer <= 0) {
+      // Fail-safe auto-commit: chống soft-lock nếu cutscene lỗi hoặc bỏ lỡ callback va chạm
+      if (s.pendingUlt) commitPendingUlt();
+      afterResolved();
+    }
   }
 
   function getSnapshot() {
@@ -540,6 +566,7 @@ export function createBattleEngine({
     playerSkill: () => startMainAction(activeMainDef.skills.skill),
     queueSupport,
     queueUlt,
+    commitPendingUlt,
     getSnapshot,
   });
 }
