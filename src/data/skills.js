@@ -1,5 +1,5 @@
 export const ELEMENT_LABELS = Object.freeze({
-  ember: "Hỏa",
+  ember: "Long", // Giữ khóa "ember" để khớp logic điểm yếu/CSS hiện tại
   frost: "Băng",
   spark: "Lôi",
   guard: "Hộ",
@@ -9,7 +9,7 @@ export const ELEMENT_LABELS = Object.freeze({
 export const SKILLS = Object.freeze({
   main_basic: Object.freeze({
     id: "main_basic",
-    name: "Kích Hỏa",
+    name: "Long Trảo",
     slot: "basic",
     element: "ember",
     target: "enemy",
@@ -21,7 +21,7 @@ export const SKILLS = Object.freeze({
   }),
   main_skill: Object.freeze({
     id: "main_skill",
-    name: "Phá Diễm",
+    name: "Nghịch Lân",
     slot: "skill",
     element: "ember",
     target: "enemy",
@@ -33,7 +33,7 @@ export const SKILLS = Object.freeze({
   }),
   main_ult: Object.freeze({
     id: "main_ult",
-    name: "Thiên Hỏa",
+    name: "Họa Long Điểm Tình",
     slot: "ult",
     element: "ember",
     target: "enemy",
