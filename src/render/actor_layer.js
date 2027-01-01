@@ -1,64 +1,23 @@
-const RAYQUAZA_IMG_SRC = "./assets/rayquaza_back.webp";
-const RAY_MAX_W = 96;
-const RAY_MAX_H = 84;
-const SLICE_H = 2; // Chiều cao mỗi lát (px logic) — giữ mượt 60 FPS và không hở khe
+import { MAIN_UNIT, STAGES, SUPPORT_UNITS } from "../data/units.js";
+
+const MAIN_MAX_W = 96;
+const MAIN_MAX_H = 84;
+const BOSS_MAX_W = 84;
+const BOSS_MAX_H = 80;
+const SLICE_H = 2; // Chiều cao lát (px logic) cho uốn lượn Rayquaza
+
+const spriteCache = new Map();
+const unitByName = new Map();
+
+function registerUnit(u) {
+  if (u?.name) unitByName.set(u.name, u);
+}
+registerUnit(MAIN_UNIT);
+for (const sp of SUPPORT_UNITS) registerUnit(sp);
+for (const st of STAGES) registerUnit(st?.boss);
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
-}
-
-function createGrid(w, h) {
-  const data = new Array(w * h).fill(".");
-  const put = (x, y, ch) => {
-    const ix = Math.round(x);
-    const iy = Math.round(y);
-    if (ix < 0 || iy < 0 || ix >= w || iy >= h) return;
-    data[iy * w + ix] = ch;
-  };
-  const rect = (x, y, rw, rh, ch) => {
-    for (let dy = 0; dy < rh; dy += 1) {
-      for (let dx = 0; dx < rw; dx += 1) put(x + dx, y + dy, ch);
-    }
-  };
-  const applyOutline = (ch = "o") => {
-    const snap = data.slice();
-    for (let y = 0; y < h; y += 1) {
-      for (let x = 0; x < w; x += 1) {
-        if (snap[y * w + x] !== ".") continue;
-        const near =
-          (x > 0 && snap[y * w + x - 1] !== ".") ||
-          (x < w - 1 && snap[y * w + x + 1] !== ".") ||
-          (y > 0 && snap[(y - 1) * w + x] !== ".") ||
-          (y < h - 1 && snap[(y + 1) * w + x] !== ".");
-        if (near) data[y * w + x] = ch;
-      }
-    }
-  };
-  const mergeFrom = (other) => {
-    for (let i = 0; i < data.length; i += 1) {
-      if (other.data[i] !== ".") data[i] = other.data[i];
-    }
-  };
-  return { w, h, data, put, rect, applyOutline, mergeFrom };
-}
-
-function renderGridToCanvas(grid, palette, scale = 2) {
-  const c = document.createElement("canvas");
-  c.width = grid.w * scale;
-  c.height = grid.h * scale;
-  const ctx = c.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-  for (let y = 0; y < grid.h; y += 1) {
-    for (let x = 0; x < grid.w; x += 1) {
-      const ch = grid.data[y * grid.w + x];
-      if (ch === ".") continue;
-      const color = palette[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(x * scale, y * scale, scale, scale);
-    }
-  }
-  return c;
 }
 
 function makeWhiteFlashCanvas(srcCanvas) {
@@ -74,7 +33,110 @@ function makeWhiteFlashCanvas(srcCanvas) {
   return c;
 }
 
-// Tự cắt sát viền trong suốt quanh sprite để căn tâm & bóng đổ chuẩn trên bệ đá
+// Chỉ xóa nền nếu 4 góc đặc (không trong suốt) và đồng màu; đã trong suốt thì giữ nguyên
+function removeOpaqueEdgeBg(data, w, h) {
+  const corners = [
+    0,
+    (w - 1) * 4,
+    (h - 1) * w * 4,
+    ((h - 1) * w + (w - 1)) * 4,
+  ];
+  let alphaSum = 0;
+  for (let i = 0; i < corners.length; i += 1) {
+    alphaSum += data[corners[i] + 3];
+  }
+  if (alphaSum / 4 < 180) return;
+
+  const r0 = data[0];
+  const g0 = data[1];
+  const b0 = data[2];
+  let matchCorners = 0;
+  for (let i = 0; i < corners.length; i += 1) {
+    const o = corners[i];
+    const diff =
+      Math.abs(data[o] - r0) +
+      Math.abs(data[o + 1] - g0) +
+      Math.abs(data[o + 2] - b0);
+    if (diff <= 24) matchCorners += 1;
+  }
+  if (matchCorners < 3) return;
+
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const isBg = (p) => {
+    const o = p * 4;
+    if (data[o + 3] < 24) return true;
+    return (
+      Math.abs(data[o] - r0) +
+        Math.abs(data[o + 1] - g0) +
+        Math.abs(data[o + 2] - b0) <=
+      22
+    );
+  };
+  const push = (x, y) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const p = y * w + x;
+    if (!visited[p] && isBg(p)) {
+      visited[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < w; x += 1) {
+    push(x, 0);
+    push(x, h - 1);
+  }
+  for (let y = 1; y < h - 1; y += 1) {
+    push(0, y);
+    push(w - 1, y);
+  }
+
+  while (head < tail) {
+    const p = queue[head++];
+    data[p * 4 + 3] = 0;
+    const x = p % w;
+    const y = (p / w) | 0;
+    push(x - 1, y);
+    push(x + 1, y);
+    push(x, y - 1);
+    push(x, y + 1);
+  }
+
+  // Nền đen trùng màu viền -> bù nhẹ 1px viền đậm sát phần thân sáng để giữ sắc nét
+  if ((r0 + g0 + b0) / 3 < 28) {
+    const snap = new Uint8Array(total);
+    for (let p = 0; p < total; p += 1) {
+      if (data[p * 4 + 3] > 24) snap[p] = 1;
+    }
+    const isBright = (p) => {
+      const o = p * 4;
+      return data[o] + data[o + 1] + data[o + 2] > 80;
+    };
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const p = y * w + x;
+        if (snap[p] || !visited[p]) continue;
+        const nearBright =
+          (x > 0 && snap[p - 1] && isBright(p - 1)) ||
+          (x < w - 1 && snap[p + 1] && isBright(p + 1)) ||
+          (y > 0 && snap[p - w] && isBright(p - w)) ||
+          (y < h - 1 && snap[p + w] && isBright(p + w));
+        if (nearBright) {
+          const o = p * 4;
+          data[o] = 7;
+          data[o + 1] = 12;
+          data[o + 2] = 22;
+          data[o + 3] = 255;
+        }
+      }
+    }
+  }
+}
+
 function prepareSpriteCanvas(img) {
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
@@ -87,12 +149,15 @@ function prepareSpriteCanvas(img) {
   rctx.imageSmoothingEnabled = false;
   rctx.drawImage(img, 0, 0, w, h);
 
-  const { data } = rctx.getImageData(0, 0, w, h);
+  const imgData = rctx.getImageData(0, 0, w, h);
+  const { data } = imgData;
+  removeOpaqueEdgeBg(data, w, h);
+  rctx.putImageData(imgData, 0, 0);
+
   let minX = w;
   let minY = h;
   let maxX = -1;
   let maxY = -1;
-
   for (let y = 0; y < h; y += 1) {
     for (let x = 0; x < w; x += 1) {
       if (data[(y * w + x) * 4 + 3] > 16) {
@@ -117,31 +182,88 @@ function prepareSpriteCanvas(img) {
   cctx.drawImage(raw, sx, sy, sw, sh, 0, 0, sw, sh);
 
   return {
-    colorCanvas,
-    whiteCanvas: makeWhiteFlashCanvas(colorCanvas),
+    color: colorCanvas,
+    white: makeWhiteFlashCanvas(colorCanvas),
+    w: sw,
+    h: sh,
   };
 }
 
-function bakePlaceholderSprite() {
-  const g = createGrid(20, 20);
-  g.rect(7, 2, 6, 3, "G");
-  g.rect(5, 5, 10, 10, "G");
-  g.rect(7, 7, 6, 6, "y");
-  g.rect(8, 8, 4, 4, "d");
-  g.rect(7, 15, 6, 3, "r");
-  g.applyOutline("o");
-  const color = renderGridToCanvas(
-    g,
-    {
-      o: "#04120d",
-      d: "#0b4a33",
-      G: "#1db363",
-      y: "#eab308",
-      r: "#d62839",
-    },
-    2
-  );
-  return { color, white: makeWhiteFlashCanvas(color) };
+// Dùng chung giữa actor_layer.js và fx_overlay.js để không giải mã trùng ảnh
+export function getSpriteEntry(src) {
+  if (!src) return null;
+  let entry = spriteCache.get(src);
+  if (entry) return entry;
+
+  entry = { state: "loading", color: null, white: null, w: 0, h: 0 };
+  spriteCache.set(src, entry);
+
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    try {
+      const processed = prepareSpriteCanvas(img);
+      entry.color = processed.color;
+      entry.white = processed.white;
+      entry.w = processed.w;
+      entry.h = processed.h;
+      entry.state = "ready";
+    } catch (err) {
+      console.warn(`[actor_layer] Dùng ảnh gốc cho ${src}:`, err);
+      entry.color = img;
+      entry.white = null;
+      entry.w = img.naturalWidth || 96;
+      entry.h = img.naturalHeight || 96;
+      entry.state = "ready";
+    }
+  };
+  img.onerror = () => {
+    entry.state = "error";
+    console.warn(`[actor_layer] Không tải được ảnh sprite: ${src}`);
+  };
+  img.src = src;
+
+  return entry;
+}
+
+function fitSize(srcW, srcH, maxW, maxH) {
+  if (!srcW || !srcH) return { w: maxW, h: maxH };
+  const fit = Math.min(maxW / srcW, maxH / srcH);
+  return {
+    w: Math.max(24, Math.round(srcW * fit)),
+    h: Math.max(24, Math.round(srcH * fit)),
+  };
+}
+
+function resolveMainSpriteUrl(snap) {
+  const u = snap?.main;
+  if (u?.spriteBack) return u.spriteBack;
+  if (u?.sprite) return u.sprite;
+  const def = unitByName.get(u?.name) || MAIN_UNIT;
+  if (def?.spriteBack) return def.spriteBack;
+  if (def?.sprite) return def.sprite;
+  if (def?.name === "Rayquaza") return "./assets/rayquaza_back.webp";
+  return null;
+}
+
+function resolveBossSpriteUrl(snap) {
+  const u = snap?.boss;
+  if (u?.sprite) return u.sprite;
+  const def = unitByName.get(u?.name) || STAGES[0]?.boss;
+  return def?.sprite || null;
+}
+
+function drawPlaceholder(ctx, drawX, drawY, drawW, drawH, color, isFlash) {
+  const cx = Math.round(drawX + drawW * 0.5);
+  const cy = Math.round(drawY + drawH * 0.55);
+  const bw = Math.round(drawW * 0.52);
+  const bh = Math.round(drawH * 0.52);
+  ctx.fillStyle = "#070c16";
+  ctx.fillRect(cx - bw / 2 - 2, cy - bh / 2 - 2, bw + 4, bh + 4);
+  ctx.fillStyle = isFlash ? "#ffffff" : color;
+  ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.fillRect(cx - bw / 2 + 4, cy - bh / 2 + 4, bw - 8, 5);
 }
 
 function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
@@ -150,9 +272,9 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
   if (!srcW || !srcH || drawW <= 0 || drawH <= 0) return;
 
   const isLunging = actor.lungeTimer > 0;
-  const lungePhase = isLunging ? 1 - actor.lungeTimer / actor.lungeDuration : 0;
-  const lungeArc = isLunging ? Math.sin(lungePhase * Math.PI) : 0;
-
+  const lungeArc = isLunging
+    ? Math.sin((1 - actor.lungeTimer / actor.lungeDuration) * Math.PI)
+    : 0;
   const isRecoiling = actor.recoilTimer > 0;
   const recoilRatio = isRecoiling ? actor.recoilTimer / actor.recoilDuration : 0;
 
@@ -161,26 +283,15 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
     const v = (dy + h * 0.5) / drawH;
 
     let mask;
-    if (v < 0.2) {
-      mask = ((0.2 - v) / 0.2) * 0.55;
-    } else if (v <= 0.4) {
-      mask = 0.08;
-    } else {
-      const bodyT = (v - 0.4) / 0.6;
-      mask = 0.14 + Math.pow(bodyT, 1.25) * 1.15;
-    }
+    if (v < 0.2) mask = ((0.2 - v) / 0.2) * 0.55;
+    else if (v <= 0.4) mask = 0.08;
+    else mask = 0.14 + Math.pow((v - 0.4) / 0.6, 1.25) * 1.15;
 
-    const idleAmp = isLunging ? 3.2 : 2.3;
-    let waveX = Math.sin(v * 7.4 - elapsed * 3.6) * idleAmp * mask;
-
-    if (isLunging) {
-      const dragT = Math.max(0, v - 0.32);
-      waveX -= dragT * 9.5 * lungeArc;
-    }
-
+    let waveX = Math.sin(v * 7.4 - elapsed * 3.6) * (isLunging ? 3.2 : 2.3) * mask;
+    if (isLunging) waveX -= Math.max(0, v - 0.32) * 9.5 * lungeArc;
     if (isRecoiling) {
-      const whip = Math.sin(v * 18 - elapsed * 38) * 4.8 * recoilRatio;
-      waveX += whip * (0.25 + v * 0.9);
+      waveX +=
+        Math.sin(v * 18 - elapsed * 38) * 4.8 * recoilRatio * (0.25 + v * 0.9);
     }
 
     const sTop = Math.min(srcH - 1, Math.max(0, Math.floor((dy / drawH) * srcH)));
@@ -199,107 +310,6 @@ function drawSlicedSprite(ctx, sprite, x, y, drawW, drawH, actor, elapsed) {
       h
     );
   }
-}
-
-const GOLEM_PALETTE = {
-  o: "#070c16",
-  s: "#1e293b",
-  m: "#475569",
-  S: "#64748b",
-  h: "#94a3b8",
-  H: "#cbd5e1",
-  w: "#f1f5f9",
-  y: "#eab308",
-  Y: "#fef08a",
-  r: "#ef4444",
-  R: "#fca5a5",
-  c: "#dc2626",
-  k: "#0b1120",
-  a: "#f97316",
-};
-
-function bakeGolemFrame(mode = "normal") {
-  const W = 36;
-  const H = 36;
-  const master = createGrid(W, H);
-  const isCharge = mode === "charge";
-  const isBroken = mode === "broken";
-  const slump = isBroken ? 3 : 0;
-
-  const legs = createGrid(W, H);
-  legs.rect(11, 25 + slump, 5, 8 - slump, "m");
-  legs.rect(11, 25 + slump, 2, 8 - slump, "h");
-  legs.rect(10, 32, 7, 2, "s");
-  legs.rect(20, 25 + slump, 5, 8 - slump, "m");
-  legs.rect(20, 25 + slump, 2, 8 - slump, "S");
-  legs.rect(19, 32, 7, 2, "s");
-  legs.applyOutline("o");
-  master.mergeFrom(legs);
-
-  const body = createGrid(W, H);
-  body.rect(10, 12 + slump, 16, 13, "S");
-  body.rect(10, 12 + slump, 3, 13, "H");
-  body.rect(23, 12 + slump, 3, 13, "s");
-  body.rect(11, 22 + slump, 14, 3, "m");
-  body.rect(16, 22 + slump, 4, 3, isBroken ? "m" : "y");
-  body.rect(12, 13 + slump, 12, 3, "h");
-  const coreOuter = isBroken ? "k" : isCharge ? "r" : "c";
-  const coreInner = isBroken ? "s" : isCharge ? "Y" : "a";
-  body.rect(15, 16 + slump, 6, 4, coreOuter);
-  body.rect(16, 17 + slump, 4, 2, coreInner);
-  if (isBroken) {
-    body.put(13, 15 + slump, "Y");
-    body.put(14, 16 + slump, "y");
-    body.put(18, 20 + slump, "y");
-    body.put(20, 18 + slump, "Y");
-    body.put(21, 14 + slump, "y");
-  }
-  body.applyOutline("o");
-  master.mergeFrom(body);
-
-  const helm = createGrid(W, H);
-  helm.rect(13, 6 + slump, 10, 6, "S");
-  helm.rect(13, 6 + slump, 2, 6, "H");
-  helm.rect(21, 6 + slump, 2, 6, "s");
-  helm.rect(14, 5 + slump, 8, 1, "h");
-  helm.rect(11, 4 + slump, 2, 4, "h");
-  helm.put(10, 3 + slump, "w");
-  helm.rect(23, 4 + slump, 2, 4, "m");
-  helm.put(25, 3 + slump, "h");
-  helm.rect(14, 8 + slump, 7, 2, "k");
-  const eyeColor = isBroken ? "y" : isCharge ? "R" : "r";
-  helm.put(15, 8 + slump, eyeColor);
-  helm.put(18, 8 + slump, eyeColor);
-  if (isCharge) {
-    helm.put(15, 9 + slump, "r");
-    helm.put(18, 9 + slump, "r");
-  }
-  helm.applyOutline("o");
-  master.mergeFrom(helm);
-
-  const plates = createGrid(W, H);
-  const pShiftY = isBroken ? 5 : isCharge ? -1 : 0;
-  plates.rect(3, 10 + pShiftY, 6, 9, "S");
-  plates.rect(3, 10 + pShiftY, 2, 9, "H");
-  plates.rect(4, 13 + pShiftY, 4, 2, isCharge ? "r" : isBroken ? "y" : "m");
-  plates.rect(27, 10 + pShiftY, 6, 9, "m");
-  plates.rect(27, 10 + pShiftY, 2, 9, "h");
-  plates.rect(28, 13 + pShiftY, 4, 2, isCharge ? "r" : isBroken ? "y" : "s");
-  plates.applyOutline("o");
-  master.mergeFrom(plates);
-
-  const fists = createGrid(W, H);
-  const fistRaise = isCharge ? -3 : isBroken ? 3 : 0;
-  fists.rect(5, 20 + fistRaise, 6, 7, "m");
-  fists.rect(5, 20 + fistRaise, 2, 6, "h");
-  fists.rect(6, 24 + fistRaise, 4, 2, isCharge ? "a" : "s");
-  fists.rect(25, 20 + fistRaise, 6, 7, "m");
-  fists.rect(25, 20 + fistRaise, 2, 6, "S");
-  fists.rect(26, 24 + fistRaise, 4, 2, isCharge ? "a" : "s");
-  fists.applyOutline("o");
-  master.mergeFrom(fists);
-
-  return renderGridToCanvas(master, GOLEM_PALETTE, 2);
 }
 
 function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
@@ -330,13 +340,9 @@ function createActorState({ id, homeX, homeY, baseW, baseH, isBoss = false }) {
 }
 
 export function createActorLayer(trailBuffer = null) {
-  const placeholder = bakePlaceholderSprite();
-
-  let raySprite = null;
-  let rayWhite = null;
-  let rayLoadState = "loading";
   let introTimer = 0.42;
   const introDuration = 0.42;
+  let elapsed = 0;
 
   const main = createActorState({
     id: "main",
@@ -351,48 +357,17 @@ export function createActorLayer(trailBuffer = null) {
     id: "boss",
     homeX: 322,
     homeY: 138,
-    baseW: 72,
-    baseH: 72,
+    baseW: 76,
+    baseH: 76,
     isBoss: true,
   });
 
-  function applyFittedSize(spriteW, spriteH) {
-    const fit = Math.min(RAY_MAX_W / spriteW, RAY_MAX_H / spriteH);
-    main.baseW = Math.max(24, Math.round(spriteW * fit));
-    main.baseH = Math.max(24, Math.round(spriteH * fit));
+  // Tải trước Main và toàn bộ Boss để chuyển màn mượt, không nhấp nháy
+  const mainPreload = resolveMainSpriteUrl({ main: MAIN_UNIT });
+  if (mainPreload) getSpriteEntry(mainPreload);
+  for (const st of STAGES) {
+    if (st?.boss?.sprite) getSpriteEntry(st.boss.sprite);
   }
-
-  const rayImg = new Image();
-  rayImg.decoding = "async";
-  rayImg.onload = () => {
-    try {
-      const processed = prepareSpriteCanvas(rayImg);
-      raySprite = processed.colorCanvas;
-      rayWhite = processed.whiteCanvas;
-      applyFittedSize(raySprite.width, raySprite.height);
-      rayLoadState = "ready";
-    } catch (err) {
-      console.warn("[actor_layer] Không cắt viền tự động được, dùng ảnh gốc:", err);
-      raySprite = rayImg;
-      rayWhite = null;
-      applyFittedSize(rayImg.naturalWidth || 96, rayImg.naturalHeight || 84);
-      rayLoadState = "ready";
-    }
-  };
-  rayImg.onerror = () => {
-    rayLoadState = "error";
-    console.warn(`[actor_layer] Không tải được ảnh sprite: ${RAYQUAZA_IMG_SRC}`);
-  };
-  rayImg.src = RAYQUAZA_IMG_SRC;
-
-  const golemNormal = bakeGolemFrame("normal");
-  const golemCharge = bakeGolemFrame("charge");
-  const golemBroken = bakeGolemFrame("broken");
-  const golemNormalWhite = makeWhiteFlashCanvas(golemNormal);
-  const golemChargeWhite = makeWhiteFlashCanvas(golemCharge);
-  const golemBrokenWhite = makeWhiteFlashCanvas(golemBroken);
-
-  let elapsed = 0;
 
   function playAttack(side, color = "#22c55e") {
     const actor = side === "boss" ? boss : main;
@@ -463,16 +438,12 @@ export function createActorLayer(trailBuffer = null) {
     const isDefeated =
       (actor.isBoss && (snap?.phase === "win" || snap?.boss?.hp <= 0)) ||
       (!actor.isBoss && (snap?.phase === "lose" || snap?.main?.hp <= 0));
-
-    if (isDefeated) {
-      actor.defeatProgress = Math.min(1, actor.defeatProgress + dt * 2.1);
-    } else {
-      actor.defeatProgress = Math.max(0, actor.defeatProgress - dt * 5);
-    }
+    actor.defeatProgress = isDefeated
+      ? Math.min(1, actor.defeatProgress + dt * 2.1)
+      : Math.max(0, actor.defeatProgress - dt * 5);
 
     const introRatio = introTimer > 0 ? introTimer / introDuration : 0;
     const easeIntro = introRatio * introRatio;
-
     const idleHover = actor.isBoss
       ? Math.max(0, Math.sin(actor.phase)) * 1.4
       : 4 + Math.sin(actor.phase) * 2.4;
@@ -483,8 +454,7 @@ export function createActorLayer(trailBuffer = null) {
 
     if (actor.lungeTimer > 0) {
       actor.lungeTimer = Math.max(0, actor.lungeTimer - dt);
-      const t = 1 - actor.lungeTimer / actor.lungeDuration;
-      const arc = Math.sin(t * Math.PI);
+      const arc = Math.sin((1 - actor.lungeTimer / actor.lungeDuration) * Math.PI);
       offsetX += (actor.lungeTargetX - actor.homeX) * arc;
       offsetY += (actor.lungeTargetY - actor.homeY) * arc;
       jumpZ += arc * 12;
@@ -511,7 +481,6 @@ export function createActorLayer(trailBuffer = null) {
 
     offsetY += actor.defeatProgress * 18;
     actor.alpha = clamp(1 - introRatio * 0.55 - actor.defeatProgress * 0.85, 0.08, 1);
-
     actor.x += (actor.homeX + offsetX - actor.x) * Math.min(1, dt * 18);
     actor.y += (actor.homeY + offsetY - actor.y) * Math.min(1, dt * 18);
     actor.z = actor.isBoss && (snap?.boss?.isBroken || isDefeated) ? 0 : jumpZ;
@@ -535,7 +504,6 @@ export function createActorLayer(trailBuffer = null) {
     const fade = clamp(1 - actor.defeatProgress * 0.7, 0.2, 1);
     const rx = (actor.isBoss ? 30 : 38) * heightFactor;
     const ry = (actor.isBoss ? 7 : 8) * heightFactor;
-
     ctx.save();
     ctx.fillStyle = `rgba(3, 7, 14, ${(0.58 * heightFactor * fade).toFixed(2)})`;
     ctx.beginPath();
@@ -545,28 +513,31 @@ export function createActorLayer(trailBuffer = null) {
   }
 
   function drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap) {
-    const cx = drawX + drawW * 0.5;
-    const cy = drawY + drawH * 0.5;
-
-    if (unitSnap.shield > 0) {
-      const pulse = 0.5 + 0.3 * Math.sin(elapsed * 5);
-      ctx.save();
-      ctx.strokeStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(Math.round(cx), Math.round(cy + 2), drawW * 0.52, drawH * 0.48, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
-      ctx.fill();
-      ctx.restore();
-    }
+    if (!(unitSnap?.shield > 0)) return;
+    const pulse = 0.5 + 0.3 * Math.sin(elapsed * 5);
+    ctx.save();
+    // Khiên vàng đất khớp Groudon — tách rõ màu xanh hồi máu của Kyogre
+    ctx.strokeStyle = `rgba(251, 191, 36, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(
+      Math.round(drawX + drawW * 0.5),
+      Math.round(drawY + drawH * 0.5 + 2),
+      drawW * 0.52,
+      drawH * 0.48,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.fillStyle = "rgba(251, 191, 36, 0.08)";
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawBossAuras(ctx, drawX, drawY, drawW, drawH, unitSnap) {
     const cx = drawX + drawW * 0.5;
-    const cy = drawY + drawH * 0.5;
-
-    if (unitSnap.isBroken) {
+    if (unitSnap?.isBroken) {
       ctx.save();
       for (let i = 0; i < 3; i += 1) {
         const ang = elapsed * 4 + (Math.PI * 2 * i) / 3;
@@ -577,52 +548,40 @@ export function createActorLayer(trailBuffer = null) {
         ctx.fillRect(sx, sy - 2, 2, 5);
       }
       ctx.restore();
-    } else if (unitSnap.telegraph) {
+    } else if (unitSnap?.telegraph) {
       const pulse = 0.45 + 0.4 * Math.sin(elapsed * 9);
       ctx.save();
       ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(Math.round(cx), Math.round(cy + 2), drawW * 0.54, drawH * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        Math.round(cx),
+        Math.round(drawY + drawH * 0.5 + 2),
+        drawW * 0.54,
+        drawH * 0.5,
+        0,
+        0,
+        Math.PI * 2
+      );
       ctx.stroke();
       ctx.restore();
     }
   }
 
-  function drawMainActor(ctx, drawX, drawY, drawW, drawH, unitSnap, flashTimer) {
-    if (rayLoadState !== "ready" || !raySprite) {
-      const fallback = flashTimer > 0 ? placeholder.white : placeholder.color;
-      ctx.drawImage(fallback, Math.round(drawX + drawW * 0.25), Math.round(drawY + drawH * 0.22), 40, 40);
-      drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
-      return;
+  function drawActor(ctx, actor, snap, unitSnap, flashTimer) {
+    const spriteUrl = actor.isBoss
+      ? resolveBossSpriteUrl(snap)
+      : resolveMainSpriteUrl(snap);
+    const entry = getSpriteEntry(spriteUrl);
+
+    if (entry?.state === "ready") {
+      const fitted = actor.isBoss
+        ? fitSize(entry.w, entry.h, BOSS_MAX_W, BOSS_MAX_H)
+        : fitSize(entry.w, entry.h, MAIN_MAX_W, MAIN_MAX_H);
+      actor.baseW = fitted.w;
+      actor.baseH = fitted.h;
     }
 
-    const useSprite = flashTimer > 0 && rayWhite ? rayWhite : raySprite;
-
-    let tilt = -main.defeatProgress * 0.24;
-    if (main.lungeTimer > 0) {
-      tilt += 0.11 * Math.sin((1 - main.lungeTimer / main.lungeDuration) * Math.PI);
-    }
-    if (main.recoilTimer > 0) {
-      tilt -= 0.12 * Math.sin((1 - main.recoilTimer / main.recoilDuration) * Math.PI);
-    }
-
-    if (Math.abs(tilt) > 0.005) {
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.translate(Math.round(drawX + drawW * 0.5), Math.round(drawY + drawH * 0.5));
-      ctx.rotate(tilt);
-      drawSlicedSprite(ctx, useSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH, main, elapsed);
-      ctx.restore();
-    } else {
-      drawSlicedSprite(ctx, useSprite, drawX, drawY, drawW, drawH, main, elapsed);
-    }
-
-    drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
-  }
-
-  function drawActor(ctx, actor, unitSnap, flashTimer) {
-    const u = unitSnap || {};
     const drawW = Math.round(actor.baseW * actor.scaleX);
     const drawH = Math.round(actor.baseH * actor.scaleY);
     const drawX = Math.round(actor.x - drawW / 2);
@@ -631,18 +590,70 @@ export function createActorLayer(trailBuffer = null) {
     ctx.save();
     ctx.globalAlpha = actor.alpha;
 
-    if (actor.isBoss) {
-      let sprite;
-      if (u.isBroken) sprite = flashTimer > 0 ? golemBrokenWhite : golemBroken;
-      else if (u.telegraph) sprite = flashTimer > 0 ? golemChargeWhite : golemCharge;
-      else sprite = flashTimer > 0 ? golemNormalWhite : golemNormal;
-      ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
-      drawBossAuras(ctx, drawX, drawY, drawW, drawH, u);
+    if (!entry || entry.state !== "ready") {
+      const def = unitByName.get(unitSnap?.name);
+      drawPlaceholder(
+        ctx,
+        drawX,
+        drawY,
+        drawW,
+        drawH,
+        def?.color || (actor.isBoss ? "#94a3b8" : "#22c55e"),
+        flashTimer > 0
+      );
+      if (actor.isBoss) drawBossAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
+      else drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
       ctx.restore();
       return;
     }
 
-    drawMainActor(ctx, drawX, drawY, drawW, drawH, u, flashTimer);
+    const useSprite = flashTimer > 0 && entry.white ? entry.white : entry.color;
+
+    if (actor.isBoss) {
+      let tilt = actor.defeatProgress * 0.2;
+      if (actor.recoilTimer > 0) {
+        tilt += 0.1 * Math.sin((1 - actor.recoilTimer / actor.recoilDuration) * Math.PI);
+      }
+      if (Math.abs(tilt) > 0.005) {
+        ctx.save();
+        ctx.translate(Math.round(drawX + drawW * 0.5), Math.round(drawY + drawH * 0.5));
+        ctx.rotate(tilt);
+        ctx.drawImage(useSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(useSprite, drawX, drawY, drawW, drawH);
+      }
+      drawBossAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
+      ctx.restore();
+      return;
+    }
+
+    const useSnakeWave = (unitSnap?.name || MAIN_UNIT.name) === "Rayquaza";
+    let tilt = -actor.defeatProgress * 0.24;
+    if (actor.lungeTimer > 0) {
+      tilt += 0.11 * Math.sin((1 - actor.lungeTimer / actor.lungeDuration) * Math.PI);
+    }
+    if (actor.recoilTimer > 0) {
+      tilt -= 0.12 * Math.sin((1 - actor.recoilTimer / actor.recoilDuration) * Math.PI);
+    }
+
+    if (Math.abs(tilt) > 0.005) {
+      ctx.save();
+      ctx.translate(Math.round(drawX + drawW * 0.5), Math.round(drawY + drawH * 0.5));
+      ctx.rotate(tilt);
+      if (useSnakeWave) {
+        drawSlicedSprite(ctx, useSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH, actor, elapsed);
+      } else {
+        ctx.drawImage(useSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      }
+      ctx.restore();
+    } else if (useSnakeWave) {
+      drawSlicedSprite(ctx, useSprite, drawX, drawY, drawW, drawH, actor, elapsed);
+    } else {
+      ctx.drawImage(useSprite, drawX, drawY, drawW, drawH);
+    }
+
+    drawMainAuras(ctx, drawX, drawY, drawW, drawH, unitSnap);
     ctx.restore();
   }
 
@@ -651,8 +662,8 @@ export function createActorLayer(trailBuffer = null) {
     ctx.imageSmoothingEnabled = false;
     drawShadow(ctx, boss);
     drawShadow(ctx, main);
-    drawActor(ctx, boss, snap?.boss, snap?.hitFlash?.boss || 0);
-    drawActor(ctx, main, snap?.main, snap?.hitFlash?.main || 0);
+    drawActor(ctx, boss, snap, snap?.boss, snap?.hitFlash?.boss || 0);
+    drawActor(ctx, main, snap, snap?.main, snap?.hitFlash?.main || 0);
     ctx.restore();
   }
 
@@ -664,3 +675,4 @@ export function createActorLayer(trailBuffer = null) {
     render,
   });
 }
+
