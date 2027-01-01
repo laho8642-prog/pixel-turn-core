@@ -1,8 +1,8 @@
 export const MAIN_UNIT = Object.freeze({
   id: "main",
-  name: "Chiến Binh Hỏa",
-  element: "ember",
-  color: "#f97316",
+  name: "Rayquaza",
+  element: "ember", // Giữ khóa "ember" để khớp logic điểm yếu/CSS hiện tại (hiển thị là "Long")
+  color: "#22c55e",
   hp: 820,
   maxHp: 820,
   def: 60,
