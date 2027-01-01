@@ -179,21 +179,21 @@ export function createBattleEngine({
     s.phase = outcome;
     s.activeAction = null;
     s.actionTimer = 0;
-    s.banner = outcome === PHASE.WIN ? "THANG!" : "THUA!";
+    s.banner = outcome === PHASE.WIN ? "THẮNG!" : "THUA!";
     s.lastResult = outcome;
     emit(BATTLE_EVENTS.BATTLE_END, { outcome, turns: s.turnCount });
   }
 
   function executeSkill(caster, skill, { isSupport = false } = {}) {
     const target = skill.target === "enemy" ? s.boss : skill.target === "main" ? s.main : caster;
-    let text = skill.id;
+    let text = skill.name || skill.id;
 
     if (skill.healAmount) {
       const before = target.hp;
       target.hp = Math.min(target.maxHp, target.hp + skill.healAmount);
       const healed = target.hp - before;
       emit(BATTLE_EVENTS.HEAL, { targetId: target.id, amount: healed });
-      text = `HOI +${healed}`;
+      text = `HỒI +${healed}`;
     }
     if (skill.shieldAmount) {
       target.shield = Math.max(target.shield, skill.shieldAmount);
@@ -201,12 +201,12 @@ export function createBattleEngine({
         justApplied: caster.side === target.side,
       });
       emit(BATTLE_EVENTS.SHIELD_APPLIED, { targetId: target.id, amount: target.shield });
-      text = `KHIEN ${target.shield}`;
+      text = `KHIÊN ${target.shield}`;
     }
     if (skill.powerMult > 0) {
       const res = dealDamage(caster, target, skill, { isSupport });
-      text = res.breakRes.brokenNow ? `VO GIAP! -${res.raw}` : `-${res.raw}`;
-      if (res.absorbed > 0) text = `-${res.hpDmg} (chan ${res.absorbed})`;
+      text = res.breakRes.brokenNow ? `VỠ GIÁP! -${res.raw}` : `-${res.raw}`;
+      if (res.absorbed > 0) text = `-${res.hpDmg} (chắn ${res.absorbed})`;
     }
     if (Array.isArray(skill.statuses)) {
       for (const st of skill.statuses) {
@@ -215,7 +215,7 @@ export function createBattleEngine({
       }
       if (skill.telegraphDanger && Array.isArray(caster.pattern) && caster.pattern.length > 0) {
         caster.telegraph = caster.pattern[(caster.patternIndex + 1) % caster.pattern.length];
-        text = "NAP DON!";
+        text = "NẠP ĐÒN!";
       }
     }
     return text;
@@ -241,7 +241,7 @@ export function createBattleEngine({
     emit(BATTLE_EVENTS.ACTION_START, { casterId: s.main.id, skillId: skill.id });
 
     const note = executeSkill(s.main, skill);
-    s.banner = `${skill.slot === "skill" ? "CHIEN KY" : "DANH"} ${note}`;
+    s.banner = `${skill.name} ${note}`;
     chargeSupports(CONFIG.supportCharge[skill.chargeKey] || 0);
     tickStatuses(s.main);
     resetActorAv(s.main, CONFIG.battle.actionValueBase, STATUSES);
@@ -259,7 +259,7 @@ export function createBattleEngine({
       s.activeAction = { kind: "ult", id: skill.id, actor: s.main };
       s.actionTimer = DURATION.ult;
       emit(BATTLE_EVENTS.ULT_START, { casterId: s.main.id, skillId: skill.id });
-      s.banner = `NO! ${executeSkill(s.main, skill)}`;
+      s.banner = `${skill.name}! ${executeSkill(s.main, skill)}`;
       return true;
     }
 
@@ -273,7 +273,7 @@ export function createBattleEngine({
     s.actionTimer = DURATION.sp;
     emit(BATTLE_EVENTS.SP_CAST, { id: sp.id, skillId: skill.id });
     const fakeCaster = { ...sp, atk: s.main.atk, side: "main", statuses: s.main.statuses };
-    s.banner = `${sp.id.toUpperCase()} ${executeSkill(fakeCaster, skill, { isSupport: true })}`;
+    s.banner = `${skill.name || sp.name} ${executeSkill(fakeCaster, skill, { isSupport: true })}`;
     return true;
   }
 
@@ -306,10 +306,11 @@ export function createBattleEngine({
     const canMiss = skill.powerMult > 0 && boss.statuses.blind;
     if (canMiss && rng() < STATUSES.blind.missChance) {
       emit(BATTLE_EVENTS.ACTION_MISS, { casterId: boss.id, targetId: s.main.id, skillId });
-      s.banner = recovered ? "HOI GIAP + NE DON!" : "BOSS DANH HUT (MU)!";
+      s.banner = recovered ? `HỒI GIÁP | ${skill.name} (HỤT!)` : `${skill.name} (HỤT!)`;
     } else {
       const note = executeSkill(boss, skill);
-      s.banner = recovered ? `HOI GIAP | BOSS ${note}` : `BOSS ${note}`;
+      const body = skill.telegraphDanger ? `${skill.name}!` : `${skill.name} ${note}`;
+      s.banner = recovered ? `HỒI GIÁP | ${body}` : body;
     }
 
     boss.patternIndex = (boss.patternIndex + 1) % pattern.length;
@@ -324,7 +325,7 @@ export function createBattleEngine({
       s.turnCount += 1;
       s.phase = PHASE.PLAYER_TURN;
       s.activeAction = null;
-      s.banner = `LUOT ${s.turnCount} - CHON CHIEU`;
+      s.banner = `LƯỢT ${s.turnCount} - CHỌN CHIÊU`;
       emit(BATTLE_EVENTS.TURN_CHANGED, { actor: "main", turn: s.turnCount });
     } else {
       emit(BATTLE_EVENTS.TURN_CHANGED, { actor: "boss", turn: s.turnCount });
@@ -344,7 +345,7 @@ export function createBattleEngine({
     if (s.resumeMode === "main_turn") {
       s.phase = PHASE.PLAYER_TURN;
       s.activeAction = null;
-      s.banner = `LUOT ${s.turnCount} - CHON CHIEU`;
+      s.banner = `LƯỢT ${s.turnCount} - CHỌN CHIÊU`;
       return;
     }
     proceedTurn();
@@ -380,7 +381,7 @@ export function createBattleEngine({
     s.activeAction = null;
     s.actionTimer = 0;
     s.resumeMode = "advance";
-    s.banner = "TRAN MOI - LUOT 1";
+    s.banner = "TRẬN MỚI - LƯỢT 1";
     s.hitFlash = { main: 0, boss: 0 };
 
     s.main = {
