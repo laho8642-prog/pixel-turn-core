@@ -58,6 +58,13 @@ function deriveRoleTag(sp, skills) {
   return parts.length ? parts.join("+") : "HỖ TRỢ";
 }
 
+function formatCmdLabel(skill, fallback) {
+  if (!skill) return fallback;
+  if (skill.btnLabel) return String(skill.btnLabel).toUpperCase();
+  const name = String(skill.name || "").trim();
+  return name && name.length <= 12 ? name.toUpperCase() : fallback;
+}
+
 const warnedMissingHp = new Set();
 
 function pickUnit(snap, key) {
@@ -74,7 +81,7 @@ function pickUnit(snap, key) {
   }
 
   return {
-    name: u.name || (key === "boss" ? "Hộ Pháp Thiết" : "Chiến Binh Hỏa"),
+    name: u.name || (key === "boss" ? "Boss" : "Nhân vật"),
     hp: Math.round(num(rawHp, 0)),
     maxHp: Math.max(1, Math.round(num(rawMaxHp, 100))),
     shield: Math.round(num(u.shield ?? u.barrier ?? u.guard, 0)),
@@ -91,33 +98,6 @@ function pickUnit(snap, key) {
   };
 }
 
-const VI = {
-  TRAN: "TRẬN",
-  MOI: "MỚI",
-  LUOT: "LƯỢT",
-  CHON: "CHỌN",
-  CHIEU: "CHIÊU",
-  CHIEN: "CHIẾN",
-  KY: "KỸ",
-  DANH: "ĐÁNH",
-  HOI: "HỒI",
-  GIAP: "GIÁP",
-  VO: "VỠ",
-  NE: "NÉ",
-  DON: "ĐÒN",
-  NAP: "NẠP",
-  HUT: "HỤT",
-  MU: "MÙ",
-  THANG: "THẮNG",
-  THUA: "THUA",
-  NO: "NỘ",
-  KHIEN: "KHIÊN",
-  CHAN: "CHẮN",
-  SHIELD: "KHIÊN TRẬN",
-  HEAL: "LƯU QUANG",
-  BLIND: "LÔI MÙ",
-};
-
 function formatQueueTag(id) {
   if (id === "main" || id === "player") return "TA";
   if (id === "boss" || id === "enemy") return "ĐỊCH";
@@ -126,7 +106,7 @@ function formatQueueTag(id) {
 
 export function createHudLayout(
   root,
-  { buildTag, supports = [], elementLabels = {}, statuses = {}, skills = {} }
+  { buildTag, supports = [], elementLabels = {}, statuses = {}, skills = {}, mainUnit = {} }
 ) {
   root.innerHTML = "";
 
@@ -149,7 +129,7 @@ export function createHudLayout(
 
   const bossPanel = el("div", "unit-card boss-card");
   const bossHeader = el("div", "unit-head");
-  const bossName = el("span", "unit-name", "Hộ Pháp Thiết");
+  const bossName = el("span", "unit-name", "");
   const bossTag = el("span", "badge hidden", "NGUY!");
   bossHeader.append(bossName, bossTag);
   const bossWeakRow = el("div", "weak-row");
@@ -177,7 +157,7 @@ export function createHudLayout(
 
   const mainPanel = el("div", "unit-card main-card");
   const mainHeader = el("div", "unit-head");
-  const mainName = el("span", "unit-name", "Chiến Binh Hỏa");
+  const mainName = el("span", "unit-name", "");
   const mainShieldTag = el("span", "badge badge-shield hidden", "KHIÊN 0");
   mainHeader.append(mainName, mainShieldTag);
   const mainHpBar = el("div", "bar hp-bar");
@@ -213,13 +193,33 @@ export function createHudLayout(
     spButtons.set(sp.id, { btn, meter, fill });
   }
 
+  const basicSkill = skills[mainUnit?.skills?.basic] || skills.main_basic;
+  const skillSkill = skills[mainUnit?.skills?.skill] || skills.main_skill;
+  const ultSkill = skills[mainUnit?.skills?.ult] || skills.main_ult;
+
   const cmdDock = el("div", "cmd-dock");
   const basicBtn = el("button", "cmd-btn");
-  basicBtn.append(el("span", "", "ĐÁNH THƯỜNG"), el("span", "cmd-sub", "+1 SP"));
+  const basicSub = basicSkill?.spDelta > 0 ? `+${basicSkill.spDelta} SP` : "+1 SP";
+  basicBtn.append(
+    el("span", "", formatCmdLabel(basicSkill, "ĐÁNH THƯỜNG")),
+    el("span", "cmd-sub", basicSub)
+  );
+  if (basicSkill?.name) basicBtn.title = basicSkill.name;
+
   const skillBtn = el("button", "cmd-btn cmd-skill");
-  skillBtn.append(el("span", "", "KỸ NĂNG"), el("span", "cmd-sub", "-1 SP"));
+  const skillSub = skillSkill?.spDelta < 0 ? `${skillSkill.spDelta} SP` : "-1 SP";
+  skillBtn.append(
+    el("span", "", formatCmdLabel(skillSkill, "KỸ NĂNG")),
+    el("span", "cmd-sub", skillSub)
+  );
+  if (skillSkill?.name) skillBtn.title = skillSkill.name;
+
   const ultBtn = el("button", "cmd-btn cmd-ult");
-  ultBtn.append(el("span", "", "TUYỆT KỸ"), el("span", "cmd-sub", "NỘ"));
+  ultBtn.append(
+    el("span", "", formatCmdLabel(ultSkill, "TUYỆT KỸ")),
+    el("span", "cmd-sub", "NỘ")
+  );
+  if (ultSkill?.name) ultBtn.title = ultSkill.name;
   cmdDock.append(basicBtn, skillBtn, ultBtn);
 
   const endOverlay = el("div", "battle-end-overlay hidden");
@@ -452,7 +452,7 @@ export function createHudLayout(
     ultBtn.disabled = busy || main.energy < main.maxEnergy;
 
     if (snap.banner && !busy) {
-      setText(banner, String(snap.banner).replace(/\b[A-Z]+\b/g, (w) => VI[w] || w));
+      setText(banner, String(snap.banner));
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
