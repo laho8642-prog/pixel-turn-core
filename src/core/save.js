@@ -1,8 +1,9 @@
 // Lưu thành tích và cài đặt. Đổi cấu trúc thì tăng VERSION và cập nhật migrateSave / normalizeSave.
 const KEY = "ptc_save";
-const VERSION = 2;
+const VERSION = 3;
 
 export const DEFAULT_STAGE_ID = "boss_1";
+export const DEFAULT_MAIN_ID = "rayquaza";
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function toNonNegInt(value, fallback = 0) {
@@ -10,7 +11,7 @@ function toNonNegInt(value, fallback = 0) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
 }
 
-function safeStageId(value, fallback = DEFAULT_STAGE_ID) {
+function safeId(value, fallback) {
   if (typeof value !== "string") return fallback;
   const clean = value.trim();
   if (!clean || FORBIDDEN_KEYS.has(clean)) return fallback;
@@ -47,6 +48,7 @@ const blank = () => ({
   bestTurns: 0,
   sound: true,
   selectedStage: DEFAULT_STAGE_ID,
+  selectedMain: DEFAULT_MAIN_ID,
   stages: {
     [DEFAULT_STAGE_ID]: { wins: 0, losses: 0, bestTurns: 0 },
   },
@@ -65,7 +67,8 @@ function normalizeSave(data) {
     losses: toNonNegInt(data.losses, base.losses),
     bestTurns: toNonNegInt(data.bestTurns, base.bestTurns),
     sound: typeof data.sound === "boolean" ? data.sound : base.sound,
-    selectedStage: safeStageId(data.selectedStage, DEFAULT_STAGE_ID),
+    selectedStage: safeId(data.selectedStage, DEFAULT_STAGE_ID),
+    selectedMain: safeId(data.selectedMain, DEFAULT_MAIN_ID),
     stages,
   };
 }
@@ -88,16 +91,24 @@ function migrateSave(data) {
       bestTurns,
       sound,
       selectedStage: DEFAULT_STAGE_ID,
+      selectedMain: DEFAULT_MAIN_ID,
       stages: {
         [DEFAULT_STAGE_ID]: { wins, losses, bestTurns },
       },
+    });
+  }
+  if (version === 2) {
+    return normalizeSave({
+      ...data,
+      save_version: VERSION,
+      selectedMain: DEFAULT_MAIN_ID,
     });
   }
   return normalizeSave(data);
 }
 
 export function getStageRecord(save, stageId = DEFAULT_STAGE_ID) {
-  const id = safeStageId(stageId);
+  const id = safeId(stageId, DEFAULT_STAGE_ID);
   return normalizeStageRecord(save?.stages?.[id]);
 }
 
@@ -144,7 +155,7 @@ export function bindRecords(bus, events, save, pushLog, getStageId = null) {
   const resolveStageId = () => {
     const raw =
       typeof getStageId === "function" ? getStageId() : getStageId ?? save.selectedStage;
-    return safeStageId(raw, DEFAULT_STAGE_ID);
+    return safeId(raw, DEFAULT_STAGE_ID);
   };
 
   const line = () => {
