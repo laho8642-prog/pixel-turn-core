@@ -6,6 +6,7 @@ export function bindInputHandlers(elements, actions) {
     const handler = (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (el.disabled) return;
       fn();
     };
     el.addEventListener("pointerdown", handler);
@@ -14,36 +15,48 @@ export function bindInputHandlers(elements, actions) {
 
   function onClick(el, fn) {
     if (!el || typeof fn !== "function") return;
-    el.addEventListener("click", fn);
-    cleanups.push(() => el.removeEventListener("click", fn));
+    const handler = () => {
+      if (el.disabled) return;
+      fn();
+    };
+    el.addEventListener("click", handler);
+    cleanups.push(() => el.removeEventListener("click", handler));
   }
 
   for (const [id, ref] of Object.entries(elements.spButtons || {})) {
-    onTap(ref.btn, () => actions.onSupport(id));
+    onTap(ref.btn, () => actions.onSupport?.(id));
   }
 
   onTap(elements.basicBtn, actions.onBasic);
   onTap(elements.skillBtn, actions.onSkill);
   onTap(elements.ultBtn, actions.onUlt);
   onTap(elements.resetBtn, actions.onReset);
-  onTap(elements.replayBtn, actions.onReset);
+  onTap(elements.replayBtn, actions.onReplay || actions.onReset);
 
   onClick(elements.logBtn, actions.onToggleLog);
   onClick(elements.closeLogBtn, actions.onCloseLog);
+  onClick(elements.soundBtn, actions.onToggleSound);
+  onClick(elements.resetSaveBtn, actions.onResetSave);
   onClick(elements.devErrorBtn, actions.onDevError);
 
   function onKeyDown(event) {
     if (event.repeat) return;
+    const tag = event.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
     const key = event.key.toLowerCase();
     const spIds = Object.keys(elements.spButtons || {});
-    if (key === "1" && spIds[0]) actions.onSupport(spIds[0]);
-    else if (key === "2" && spIds[1]) actions.onSupport(spIds[1]);
-    else if (key === "3" && spIds[2]) actions.onSupport(spIds[2]);
-    else if (key === "q" || key === "j") actions.onBasic();
-    else if (key === "w" || key === "k") actions.onSkill();
-    else if (key === "e" || key === " ") actions.onUlt();
-    else if (key === "r") actions.onReset();
-    else if (key === "l") actions.onToggleLog();
+    if (key === "1" && spIds[0]) actions.onSupport?.(spIds[0]);
+    else if (key === "2" && spIds[1]) actions.onSupport?.(spIds[1]);
+    else if (key === "3" && spIds[2]) actions.onSupport?.(spIds[2]);
+    else if (key === "q" || key === "j") actions.onBasic?.();
+    else if (key === "w" || key === "k") actions.onSkill?.();
+    else if (key === "e" || key === " ") {
+      if (key === " ") event.preventDefault();
+      actions.onUlt?.();
+    } else if (key === "r") actions.onReset?.();
+    else if (key === "l") actions.onToggleLog?.();
+    else if (key === "m") actions.onToggleSound?.();
   }
 
   window.addEventListener("keydown", onKeyDown);
