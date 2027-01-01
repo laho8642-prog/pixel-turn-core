@@ -105,6 +105,7 @@ function bindBattleFxEvents({
   hud,
   mainDef,
   bossDef,
+  supportDefs,
   pushLog,
   clearLogs,
 }) {
@@ -154,7 +155,7 @@ function bindBattleFxEvents({
       if (suppressBossHitUntil > performance.now()) {
         suppressBossHitUntil = 0;
       } else {
-        actorLayer.playAttack("main", "#fb923c");
+        actorLayer.playAttack("main", mainDef.color || "#22c55e");
         actorLayer.playHit("boss", { isBroken: Boolean(snap.boss.isBroken), isHeavy: false });
         fxOverlay.triggerShake(3.5, 0.14);
       }
@@ -180,6 +181,12 @@ function bindBattleFxEvents({
       syncPrev(snap, snap.turnCount ?? 1);
     }
     pushLog("Bắt đầu trận mới — dữ liệu sạch.");
+  });
+
+  handlers.set(BATTLE_EVENTS.ACTION_START, (p = {}) => {
+    const skName = SKILLS[p.skillId]?.name || p.skillId;
+    const actorName = p.casterId === bossDef.id ? bossDef.name : mainDef.name;
+    pushLog(`${actorName}: ${skName}`);
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_HIT, (p = {}) => {
@@ -226,8 +233,13 @@ function bindBattleFxEvents({
   });
 
   handlers.set(BATTLE_EVENTS.SP_QUEUED, (p = {}) => {
-    fxOverlay.triggerSupportCutIn(p.id);
-    pushLog(`Xếp hàng ${p.id} → #${p.position}`);
+    const spDef = supportDefs.find((x) => x.id === p.id);
+    const queueLabel =
+      p.id === "ult"
+        ? SKILLS[mainDef.skills.ult]?.name || "Tuyệt kỹ"
+        : spDef?.name || p.id;
+    if (p.id !== "ult") fxOverlay.triggerSupportCutIn(p.id);
+    pushLog(`Xếp hàng ${queueLabel} → #${p.position}`);
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_MISS, () => {
@@ -235,7 +247,7 @@ function bindBattleFxEvents({
     pushLog("Boss đánh hụt (MÙ)!");
   });
 
-  handlers.set(BATTLE_EVENTS.ULT_START, () => {
+  handlers.set(BATTLE_EVENTS.ULT_START, (p = {}) => {
     suppressBossHitUntil = performance.now() + 1000;
     actorLayer.playAttack("main", "#facc15");
     actorLayer.playHit("boss", {
@@ -243,7 +255,8 @@ function bindBattleFxEvents({
       isHeavy: true,
     });
     fxOverlay.triggerUltCutscene();
-    pushLog("Tung NỘ (cut-scene Tầng 4).");
+    const ultName = SKILLS[p.skillId || mainDef.skills.ult]?.name || "Tuyệt kỹ";
+    pushLog(`Tung Nộ: ${ultName}!`);
   });
 
   handlers.set(BATTLE_EVENTS.BATTLE_END, (p = {}) => {
@@ -301,6 +314,7 @@ function bootStage4() {
     elementLabels: ELEMENT_LABELS,
     statuses: STATUSES,
     skills: SKILLS,
+    mainUnit: mainDef,
   });
 
   const { syncDelta } = bindBattleFxEvents({
@@ -311,6 +325,7 @@ function bootStage4() {
     hud,
     mainDef,
     bossDef,
+    supportDefs,
     pushLog,
     clearLogs,
   });
