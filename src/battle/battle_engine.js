@@ -60,6 +60,7 @@ export function createBattleEngine({
     if (bus) bus.emit(name, payload);
   }
 
+  // Hợp đồng: sau khi gọi setBoss / setLineup phải gọi reset() để dựng lại s.boss / s.main
   function setBoss(nextBossDef) {
     if (!nextBossDef || typeof nextBossDef !== "object") return false;
     activeBossDef = nextBossDef;
@@ -158,8 +159,11 @@ export function createBattleEngine({
 
     emit(BATTLE_EVENTS.ACTION_HIT, {
       casterId: attacker.id,
+      casterSide: attacker.side,
       targetId: target.id,
       skillId: skill.id,
+      isSupport: Boolean(isSupport),
+      isUlt: skill.slot === "ult",
       damage: raw,
       hpDamage: hpDmg,
       absorbed,
