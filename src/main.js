@@ -26,30 +26,6 @@ import { bindInputHandlers } from "./ui/input_handler.js";
 
 installErrorOverlay({ enabled: CONFIG.dev.enableErrorOverlay });
 
-function normalizeStatusList(list) {
-  if (!Array.isArray(list)) return [];
-  return list.map((st) => {
-    if (typeof st === "string") return { id: st, turns: 0 };
-    if (st && typeof st === "object") {
-      return {
-        id: String(st.id ?? st.key ?? st.type ?? st.name ?? ""),
-        turns: Number.isFinite(st.turns) ? st.turns : 0,
-      };
-    }
-    return { id: String(st ?? ""), turns: 0 };
-  });
-}
-
-function getStatusKey(list) {
-  return normalizeStatusList(list)
-    .map((s) => `${s.id}:${s.turns}`)
-    .join(",");
-}
-
-function hasStatusId(list, targetId) {
-  return normalizeStatusList(list).some((s) => s.id === targetId);
-}
-
 function validateDataIntegrity({ roster, stages }) {
   if (!Array.isArray(roster) || roster.length < 4) {
     throw new Error("Thiếu danh sách ROSTER (cần ít nhất 4 Pokémon).");
@@ -172,75 +148,14 @@ function bindBattleFxEvents({
   const validEvents = new Set(Object.values(BATTLE_EVENTS || {}));
   const handlers = new Map();
 
-  const initSnap = engine.getSnapshot();
-  let prevMainHp = initSnap?.main?.hp ?? 0;
-  let prevMainShield = initSnap?.main?.shield ?? 0;
-  let prevBossHp = initSnap?.boss?.hp ?? 0;
-  let prevBossHasBlind = hasStatusId(initSnap?.boss?.statuses, "blind");
-  let prevTurn = initSnap?.turnCount ?? 1;
-  let suppressBossHitUntil = 0;
-
-  function syncPrev(snap, turnCount) {
-    prevMainHp = snap.main.hp;
-    prevMainShield = snap.main.shield ?? 0;
-    prevBossHp = snap.boss.hp;
-    prevBossHasBlind = hasStatusId(snap.boss.statuses, "blind");
-    prevTurn = turnCount;
-  }
-
-  function syncDelta(snap) {
-    if (!snap?.main || !snap?.boss) return;
-    const turnCount = snap.turnCount ?? prevTurn;
-    const isReset =
-      turnCount < prevTurn ||
-      (turnCount === 1 && snap.boss.hp === snap.boss.maxHp && prevMainHp === 0);
-
-    if (isReset) {
-      suppressBossHitUntil = 0;
-      actorLayer.resetActors();
-      syncPrev(snap, turnCount);
-      return;
-    }
-
-    const curShield = snap.main.shield ?? 0;
-    if (curShield > prevMainShield) fxOverlay.triggerSupportCast("shield");
-    if (snap.main.hp > prevMainHp) fxOverlay.triggerSupportCast("heal");
-
-    const curBossHasBlind = hasStatusId(snap.boss.statuses, "blind");
-    if (curBossHasBlind && !prevBossHasBlind) {
-      fxOverlay.triggerSupportCast("blind");
-    }
-
-    if (snap.boss.hp < prevBossHp) {
-      if (suppressBossHitUntil > performance.now() || fxOverlay.isUltPlaying()) {
-        suppressBossHitUntil = 0;
-      } else {
-        actorLayer.playAttack("main", getMainDef().color || "#22c55e");
-        actorLayer.playHit("boss", { isBroken: Boolean(snap.boss.isBroken), isHeavy: false });
-        fxOverlay.triggerShake(3.5, 0.14);
-      }
-    }
-
-    if (snap.main.hp < prevMainHp) {
-      actorLayer.playAttack("boss", "#ef4444");
-      actorLayer.playHit("main", { isHeavy: true });
-      fxOverlay.triggerShake(5.5, 0.22);
-      fxOverlay.triggerHitStop(0.05);
-    }
-
-    syncPrev(snap, turnCount);
-  }
-
   handlers.set(BATTLE_EVENTS.BATTLE_RESET, () => {
     clearLogs();
     hud.clearFloats();
-    suppressBossHitUntil = 0;
     actorLayer.resetActors();
     const snap = engine.getSnapshot();
-    if (snap?.main && snap?.boss) {
-      syncPrev(snap, snap.turnCount ?? 1);
-    }
-    pushLog(`Bắt đầu trận mới — ${getMainDef().name} vs ${getBossDef().name}.`);
+    const mainName = snap?.main?.name || getMainDef().name;
+    const bossName = snap?.boss?.name || getBossDef().name;
+    pushLog(`Bắt đầu trận mới — ${mainName} vs ${bossName}.`);
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_START, (p = {}) => {
@@ -251,7 +166,8 @@ function bindBattleFxEvents({
   });
 
   handlers.set(BATTLE_EVENTS.SP_CAST, (p = {}) => {
-    if (p.id === "rayquaza") fxOverlay.triggerSupportCast("rayquaza");
+    // Phát hiệu ứng hỗ trợ trực tiếp theo sự kiện nguồn (đủ cả 4 ID)
+    if (p.id) fxOverlay.triggerSupportCast(p.id);
     const spDef = getSupportDefs().find((x) => x.id === p.id);
     if (spDef) {
       pushLog(`Hỗ trợ ${spDef.name}: ${SKILLS[p.skillId]?.name || p.skillId}`);
@@ -264,17 +180,37 @@ function bindBattleFxEvents({
     const absorbed = Number(p.absorbed) || 0;
     const hpDamage = Number(p.hpDamage) || 0;
     const rawDamage = Number(p.damage) || 0;
+    const isUlt = Boolean(p.isUlt) || p.skillId === getMainDef().skills.ult;
+    const isSupport = Boolean(p.isSupport);
 
     if (absorbed > 0) {
       hud.pushFloat(side, `CHẮN ${absorbed}`, "shield");
     }
     if (hpDamage > 0 || absorbed === 0) {
       const val = hpDamage > 0 ? hpDamage : rawDamage;
-      const isUlt = p.skillId === getMainDef().skills.ult;
       const isBrokenHit = isBossTarget && Boolean(engine.getSnapshot()?.boss?.isBroken);
       const kind = isUlt ? "ult" : isBrokenHit ? "dmg-heavy" : "dmg";
       if (isUlt && isBossTarget) fxOverlay.setUltDamage(val);
       else hud.pushFloat(side, `-${val}`, kind);
+    }
+
+    // Chỉ diễn hoạt chủ thể thật sự ra đòn: SP đánh sẽ không kéo Main lao theo
+    if (isBossTarget) {
+      if (!isUlt) {
+        if (!isSupport) {
+          actorLayer.playAttack("main", getMainDef().color || "#22c55e");
+        }
+        actorLayer.playHit("boss", {
+          isBroken: Boolean(engine.getSnapshot()?.boss?.isBroken),
+          isHeavy: isSupport,
+        });
+        fxOverlay.triggerShake(isSupport ? 4.0 : 3.5, 0.14);
+      }
+    } else {
+      actorLayer.playAttack("boss", "#ef4444");
+      actorLayer.playHit("main", { isHeavy: hpDamage > 0 });
+      fxOverlay.triggerShake(hpDamage > 0 ? 5.5 : 3.0, hpDamage > 0 ? 0.22 : 0.14);
+      if (hpDamage > 0) fxOverlay.triggerHitStop(0.05);
     }
   });
 
@@ -317,7 +253,6 @@ function bindBattleFxEvents({
   });
 
   handlers.set(BATTLE_EVENTS.ULT_START, (p = {}) => {
-    suppressBossHitUntil = performance.now() + 4500;
     const curMain = getMainDef();
     fxOverlay.triggerUltCutscene({ id: p.rosterId || curMain.rosterId });
     const ultName = SKILLS[p.skillId || curMain.skills.ult]?.name || "Tuyệt kỹ";
@@ -325,7 +260,6 @@ function bindBattleFxEvents({
   });
 
   handlers.set(BATTLE_EVENTS.BATTLE_END, (p = {}) => {
-    syncDelta(engine.getSnapshot());
     pushLog(`Kết thúc: ${p.outcome === "win" ? "THẮNG" : "THUA"} (${p.turns ?? 0} lượt).`);
   });
 
@@ -334,8 +268,6 @@ function bindBattleFxEvents({
       bus.on(eventName, fn);
     }
   }
-
-  return { syncDelta };
 }
 
 function bootStage6C() {
@@ -389,7 +321,6 @@ function bootStage6C() {
   fxOverlay.setUltTheme(activeLineup.mainDef.rosterId);
 
   let fps = 0;
-  let lastObservedSnapKey = "";
   let hud = null;
 
   function getNextUnlockedStage() {
@@ -440,7 +371,6 @@ function bootStage6C() {
     engine.setLineup(activeLineup.mainDef, activeLineup.supportDefs);
     fxOverlay.cancelUltCutscene();
     fxOverlay.setUltTheme(activeMainId);
-    lastObservedSnapKey = "";
     hud.clearFloats();
     hud.setStageOpen(false);
     engine.reset();
@@ -467,7 +397,6 @@ function bootStage6C() {
     save.selectedStage = target.id;
     writeSave(save);
     engine.setBoss(activeStage.boss);
-    lastObservedSnapKey = "";
     hud.clearFloats();
     hud.setStageOpen(false);
     engine.reset();
@@ -494,7 +423,7 @@ function bootStage6C() {
     onNextStage: goNextStage,
   });
 
-  const { syncDelta } = bindBattleFxEvents({
+  bindBattleFxEvents({
     bus,
     engine,
     actorLayer,
@@ -520,15 +449,6 @@ function bootStage6C() {
     return `Thành tích ${activeStage.label}: thắng ${rec.wins}, thua ${rec.losses}, nhanh nhất ${rec.bestTurns || "-"} lượt.`;
   };
 
-  function observeSnapshotFx(snap) {
-    if (!snap?.main || !snap?.boss) return;
-    const statusSig = getStatusKey(snap.boss.statuses);
-    const key = `${activeMainId}|${activeStage.id}|${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield ?? 0}|${snap.boss.hp}|${statusSig}`;
-    if (key === lastObservedSnapKey) return;
-    lastObservedSnapKey = key;
-    syncDelta(snap);
-  }
-
   bindInputHandlers(hud.elements, {
     onBasic: () => {
       if (hud.isStageOpen() || fxOverlay.isUltPlaying()) return;
@@ -553,7 +473,6 @@ function bootStage6C() {
     onReset: () => {
       audio.playTap("ui");
       if (hud.armResetConfirm()) {
-        lastObservedSnapKey = "";
         hud.clearFloats();
         engine.reset();
         fxOverlay.cancelUltCutscene();
@@ -562,7 +481,6 @@ function bootStage6C() {
     },
     onReplay: () => {
       audio.playTap("ui");
-      lastObservedSnapKey = "";
       hud.clearFloats();
       engine.reset();
       fxOverlay.cancelUltCutscene();
@@ -599,24 +517,25 @@ function bootStage6C() {
     },
     onResetSave: () => {
       if (hud.armResetSaveConfirm()) {
-        Object.assign(save, resetSave());
-        const nextStage = resolveActiveStage(save);
-        const nextMainId = resolveActiveMainId(save);
-        let needReset = false;
-        if (nextStage.id !== activeStage.id) {
-          activeStage = nextStage;
-          engine.setLineup(activeLineup.mainDef, activeLineup.supportDefs);
-          fxOverlay.setUltTheme(activeMainId);
-          needReset = true;
-        }
-        if (needReset) {
-          lastObservedSnapKey = "";
-          hud.clearFloats();
-          engine.reset();
-          fxOverlay.cancelUltCutscene();
-        }
+        // Full state reinitialization: dọn sạch key cũ trên save, đồng bộ lại Boss/Lineup/VFX
+        const fresh = resetSave();
+        for (const key of Object.keys(save)) delete save[key];
+        Object.assign(save, fresh);
+
+        activeStage = resolveActiveStage(save);
+        activeMainId = resolveActiveMainId(save);
+        activeLineup = buildLineup(activeMainId);
+        save.selectedStage = activeStage.id;
+        save.selectedMain = activeMainId;
+
+        engine.setBoss(activeStage.boss);
+        engine.setLineup(activeLineup.mainDef, activeLineup.supportDefs);
+        fxOverlay.setUltTheme(activeMainId);
+        fxOverlay.cancelUltCutscene();
+        hud.clearFloats();
+        engine.reset();
+
         showSound();
-        clearLogs();
         pushLog("Đã xóa toàn bộ dữ liệu lưu.");
         pushLog(recordsLine());
         renderHudNow();
@@ -647,7 +566,6 @@ function bootStage6C() {
       if (!fxOverlay.isUltPlaying()) engine.update(dt);
       bgLayer.update(dt);
       const snap = engine.getSnapshot();
-      observeSnapshotFx(snap);
       if (!fxOverlay.isHitStopped() && !fxOverlay.isUltPlaying()) {
         trailBuffer.update(dt);
         actorLayer.update(dt, snap);
