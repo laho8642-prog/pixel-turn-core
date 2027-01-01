@@ -37,7 +37,9 @@ export function createBattleEngine({
   bossDef = BOSS_UNIT,
   supportDefs = SUPPORT_UNITS,
 } = {}) {
+  let activeMainDef = mainDef;
   let activeBossDef = bossDef;
+  let activeSupportDefs = Array.isArray(supportDefs) ? supportDefs : SUPPORT_UNITS;
   const queue = createInterruptQueue();
   const s = {
     phase: PHASE.PLAYER_TURN,
@@ -61,6 +63,18 @@ export function createBattleEngine({
   function setBoss(nextBossDef) {
     if (!nextBossDef || typeof nextBossDef !== "object") return false;
     activeBossDef = nextBossDef;
+    return true;
+  }
+
+  function setLineup(nextMainDef, nextSupportDefs) {
+    if (!nextMainDef || typeof nextMainDef !== "object" || !nextMainDef.skills) {
+      return false;
+    }
+    if (!Array.isArray(nextSupportDefs) || nextSupportDefs.length === 0) {
+      return false;
+    }
+    activeMainDef = nextMainDef;
+    activeSupportDefs = nextSupportDefs;
     return true;
   }
 
@@ -121,7 +135,7 @@ export function createBattleEngine({
     if (baseAmount <= 0) return;
     for (const sp of s.supports) {
       if (sp.id === excludeId || sp.charge >= sp.maxCharge) continue;
-      const gain = Math.round(baseAmount * sp.chargeMult);
+      const gain = Math.round(baseAmount * (sp.chargeMult ?? 1));
       sp.charge = Math.min(sp.maxCharge, sp.charge + gain);
       emit(BATTLE_EVENTS.SP_CHARGED, { id: sp.id, charge: sp.charge, gain });
     }
@@ -193,27 +207,37 @@ export function createBattleEngine({
 
   function executeSkill(caster, skill, { isSupport = false } = {}) {
     const target = skill.target === "enemy" ? s.boss : skill.target === "main" ? s.main : caster;
-    let text = skill.name || skill.id;
+    // Hồi máu / tạo khiên / selfStatuses của phe mình luôn trỏ về Main dù chiêu có target: "enemy"
+    const allyTarget = caster.side === "main" ? s.main : caster;
+    const parts = [];
 
     if (skill.healAmount) {
-      const before = target.hp;
-      target.hp = Math.min(target.maxHp, target.hp + skill.healAmount);
-      const healed = target.hp - before;
-      emit(BATTLE_EVENTS.HEAL, { targetId: target.id, amount: healed });
-      text = `HỒI +${healed}`;
+      const before = allyTarget.hp;
+      allyTarget.hp = Math.min(allyTarget.maxHp, allyTarget.hp + skill.healAmount);
+      const healed = allyTarget.hp - before;
+      emit(BATTLE_EVENTS.HEAL, { targetId: allyTarget.id, amount: healed });
+      parts.push(`HỒI +${healed}`);
     }
     if (skill.shieldAmount) {
-      target.shield = Math.max(target.shield, skill.shieldAmount);
-      applyStatus(target, "shield", STATUSES.shield.defaultDuration, {
-        justApplied: caster.side === target.side,
+      allyTarget.shield = Math.max(allyTarget.shield, skill.shieldAmount);
+      applyStatus(allyTarget, "shield", STATUSES.shield.defaultDuration, {
+        justApplied: caster.side === allyTarget.side,
       });
-      emit(BATTLE_EVENTS.SHIELD_APPLIED, { targetId: target.id, amount: target.shield });
-      text = `KHIÊN ${target.shield}`;
+      emit(BATTLE_EVENTS.SHIELD_APPLIED, { targetId: allyTarget.id, amount: allyTarget.shield });
+      parts.push(`KHIÊN ${allyTarget.shield}`);
     }
     if (skill.powerMult > 0) {
       const res = dealDamage(caster, target, skill, { isSupport });
-      text = res.breakRes.brokenNow ? `VỠ GIÁP! -${res.raw}` : `-${res.raw}`;
-      if (res.absorbed > 0) text = `-${res.hpDmg} (chắn ${res.absorbed})`;
+      if (res.absorbed > 0) {
+        parts.push(`-${res.hpDmg} (chắn ${res.absorbed})`);
+      } else {
+        parts.push(res.breakRes.brokenNow ? `VỠ GIÁP! -${res.raw}` : `-${res.raw}`);
+      }
+    }
+    if (Array.isArray(skill.selfStatuses)) {
+      for (const st of skill.selfStatuses) {
+        applyStatus(allyTarget, st.id, st.duration, { justApplied: caster.id === allyTarget.id });
+      }
     }
     if (Array.isArray(skill.statuses)) {
       for (const st of skill.statuses) {
@@ -222,10 +246,10 @@ export function createBattleEngine({
       }
       if (skill.telegraphDanger && Array.isArray(caster.pattern) && caster.pattern.length > 0) {
         caster.telegraph = caster.pattern[(caster.patternIndex + 1) % caster.pattern.length];
-        text = "NẠP ĐÒN!";
+        return "NẠP ĐÒN!";
       }
     }
-    return text;
+    return parts.join(" · ") || skill.name || skill.id;
   }
 
   function startMainAction(skillId) {
@@ -259,13 +283,17 @@ export function createBattleEngine({
     s.resumeMode = resumeMode;
     if (item.type === "ult") {
       if (s.main.energy < s.main.maxEnergy) return false;
-      const skill = SKILLS[mainDef.skills.ult];
+      const skill = SKILLS[activeMainDef.skills.ult];
       if (!skill) return false;
       s.main.energy = 0;
       s.phase = PHASE.RESOLVING;
       s.activeAction = { kind: "ult", id: skill.id, actor: s.main };
       s.actionTimer = DURATION.ult;
-      emit(BATTLE_EVENTS.ULT_START, { casterId: s.main.id, skillId: skill.id });
+      emit(BATTLE_EVENTS.ULT_START, {
+        casterId: s.main.id,
+        rosterId: s.main.rosterId,
+        skillId: skill.id,
+      });
       s.banner = `${skill.name}! ${executeSkill(s.main, skill)}`;
       return true;
     }
@@ -372,7 +400,7 @@ export function createBattleEngine({
   function queueUlt() {
     if (s.phase === PHASE.WIN || s.phase === PHASE.LOSE) return { ok: false, reason: "ended" };
     if (s.main.energy < s.main.maxEnergy) return { ok: false, reason: "not_ready" };
-    const res = queue.enqueue("ult", mainDef.skills.ult);
+    const res = queue.enqueue("ult", activeMainDef.skills.ult);
     if (!res.ok) return res;
     emit(BATTLE_EVENTS.SP_QUEUED, { id: "ult", position: res.position });
     if (s.phase === PHASE.PLAYER_TURN) startInterrupt(queue.dequeue(), "main_turn");
@@ -392,21 +420,25 @@ export function createBattleEngine({
     s.hitFlash = { main: 0, boss: 0 };
 
     s.main = {
-      id: mainDef.id,
+      id: "main", // Giữ id "main" để khớp hàng lượt, float-pop và các listener hiện tại
+      rosterId: activeMainDef.rosterId || activeMainDef.id || "rayquaza",
       side: "main",
-      name: mainDef.name,
-      element: mainDef.element,
-      color: mainDef.color,
-      hp: mainDef.maxHp,
-      maxHp: mainDef.maxHp,
+      name: activeMainDef.name,
+      element: activeMainDef.element,
+      color: activeMainDef.color,
+      sprite: activeMainDef.sprite || null,
+      spriteBack: activeMainDef.spriteBack || null,
+      ultSkillId: activeMainDef.skills?.ult || null,
+      hp: activeMainDef.maxHp,
+      maxHp: activeMainDef.maxHp,
       shield: 0,
-      atk: mainDef.atk,
-      def: mainDef.def,
-      baseSpd: mainDef.spd,
-      energy: mainDef.startEnergy,
-      maxEnergy: mainDef.maxEnergy,
+      atk: activeMainDef.atk,
+      def: activeMainDef.def,
+      baseSpd: activeMainDef.spd,
+      energy: activeMainDef.startEnergy ?? 0,
+      maxEnergy: activeMainDef.maxEnergy ?? 100,
       statuses: {},
-      actionValue: calcBaseAv(mainDef.spd, avBase),
+      actionValue: calcBaseAv(activeMainDef.spd, avBase),
     };
     s.boss = {
       id: activeBossDef.id,
@@ -414,6 +446,7 @@ export function createBattleEngine({
       name: activeBossDef.name,
       element: activeBossDef.element,
       color: activeBossDef.color,
+      sprite: activeBossDef.sprite || null,
       hp: activeBossDef.maxHp,
       maxHp: activeBossDef.maxHp,
       shield: 0,
@@ -432,13 +465,19 @@ export function createBattleEngine({
       statuses: {},
       actionValue: calcBaseAv(activeBossDef.spd, avBase),
     };
-    s.supports = supportDefs.map((sp) => ({
+    s.supports = activeSupportDefs.map((sp) => ({
       ...sp,
-      charge: sp.startCharge,
+      charge: sp.startCharge ?? 0,
+      maxCharge: sp.maxCharge ?? CONFIG.supportCharge.maxCharge,
+      chargeMult: sp.chargeMult ?? 1,
       statuses: {},
     }));
     advanceToNextActor([s.main, s.boss]);
-    emit(BATTLE_EVENTS.BATTLE_RESET, { turn: 1 });
+    emit(BATTLE_EVENTS.BATTLE_RESET, {
+      turn: 1,
+      mainId: s.main.rosterId,
+      bossId: activeBossDef.id,
+    });
   }
 
   function update(dt) {
@@ -480,7 +519,7 @@ export function createBattleEngine({
         ready: sp.charge >= sp.maxCharge,
         queuePos: queue.getPosition("sp", sp.id),
       })),
-      ultQueuePos: queue.getPosition("ult", mainDef.skills.ult),
+      ultQueuePos: queue.getPosition("ult", activeMainDef.skills.ult),
       queueCount: queue.size(),
       order: peekOrder([s.main, s.boss], 5, CONFIG.battle.actionValueBase, STATUSES),
     };
@@ -491,9 +530,10 @@ export function createBattleEngine({
   return Object.freeze({
     reset,
     setBoss,
+    setLineup,
     update,
-    playerBasic: () => startMainAction(mainDef.skills.basic),
-    playerSkill: () => startMainAction(mainDef.skills.skill),
+    playerBasic: () => startMainAction(activeMainDef.skills.basic),
+    playerSkill: () => startMainAction(activeMainDef.skills.skill),
     queueSupport,
     queueUlt,
     getSnapshot,
