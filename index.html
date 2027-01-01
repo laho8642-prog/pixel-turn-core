@@ -16,6 +16,38 @@
     <div id="hud-layer" aria-label="Giao diện trận đấu"></div>
   </main>
 
-  <script type="module" src="./src/main.js"></script>
+  <script>
+    window.__showBootErr = function (msg) {
+      var box = document.getElementById("early-err");
+      if (!box) {
+        box = document.createElement("pre");
+        box.id = "early-err";
+        box.style.cssText =
+          "position:fixed;inset:8px;z-index:99999;padding:10px;background:#300;color:#fff;font:12px/1.4 monospace;white-space:pre-wrap;overflow:auto;border:2px solid #f55";
+        document.body.appendChild(box);
+      }
+      box.textContent += msg + "\n";
+    };
+    window.addEventListener(
+      "error",
+      function (e) {
+        var src = e.target && (e.target.src || e.target.href);
+        if (src) window.__showBootErr("404/LOAD: " + src);
+        else {
+          window.__showBootErr(
+            "ERR: " +
+              (e.message || "unknown") +
+              (e.filename ? "\n@" + e.filename + ":" + e.lineno : "")
+          );
+        }
+      },
+      true
+    );
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e.reason;
+      window.__showBootErr("REJ: " + ((r && (r.stack || r.message)) || r));
+    });
+  </script>
+  <script type="module" src="./src/main.js?v=t5.b"></script>
 </body>
 </html>
