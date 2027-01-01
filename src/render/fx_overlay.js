@@ -6,18 +6,22 @@ const BAYER_4X4 = [
 ];
 
 const SUPPORT_META = {
-  shield: { label: "KHIÊN ẢNH", color: "#38bdf8" },
-  heal: { label: "LƯU DƯỢC", color: "#34d399" },
+  shield: { label: "KHIÊN TRẬN", color: "#38bdf8" },
+  heal: { label: "LƯU QUANG", color: "#34d399" },
   blind: { label: "LÔI MÙ", color: "#a78bfa" },
 };
 
+const MAIN_CENTER = { x: 156, y: 146 };
+const BOSS_CENTER = { x: 322, y: 104 };
+
 export function createFxOverlay(width = 480, height = 270) {
   let shakeTime = 0;
+  let shakeDuration = 0.28;
   let shakeMagnitude = 0;
   let hitStopTime = 0;
 
   let ultTimer = 0;
-  const ultDuration = 0.78;
+  const ultDuration = 0.8;
 
   let cutInTimer = 0;
   const cutInDuration = 0.42;
@@ -26,14 +30,15 @@ export function createFxOverlay(width = 480, height = 270) {
 
   let spEffectId = "";
   let spEffectTimer = 0;
-  const spEffectDuration = 0.48;
+  const spEffectDuration = 0.5;
 
-  let frostAmount = 0;
+  let breakVignette = 0;
   let flashAlpha = 0;
   let flashColor = "#ffffff";
 
   function triggerShake(magnitude = 4, duration = 0.16) {
     shakeMagnitude = Math.max(shakeMagnitude, magnitude);
+    shakeDuration = Math.max(0.08, Math.max(shakeTime, duration));
     shakeTime = Math.max(shakeTime, duration);
   }
 
@@ -44,9 +49,9 @@ export function createFxOverlay(width = 480, height = 270) {
   function triggerUltCutscene() {
     ultTimer = ultDuration;
     flashColor = "#facc15";
-    flashAlpha = 0.24;
-    triggerHitStop(0.11);
-    triggerShake(6, 0.28);
+    flashAlpha = 0.28;
+    triggerHitStop(0.1);
+    triggerShake(7, 0.3);
   }
 
   function triggerSupportCutIn(id) {
@@ -61,21 +66,21 @@ export function createFxOverlay(width = 480, height = 270) {
     spEffectTimer = spEffectDuration;
     if (id === "shield") {
       flashColor = "#38bdf8";
-      flashAlpha = 0.2;
+      flashAlpha = 0.18;
     } else if (id === "heal") {
       flashColor = "#34d399";
       flashAlpha = 0.18;
     } else if (id === "blind") {
       flashColor = "#a78bfa";
-      flashAlpha = 0.22;
-      triggerShake(4, 0.16);
+      flashAlpha = 0.24;
+      triggerShake(4.5, 0.18);
     }
   }
 
   function triggerBreakFlash(canceledCharge = false) {
     flashColor = canceledCharge ? "#facc15" : "#fb923c";
-    flashAlpha = 0.42;
-    triggerShake(7, 0.28);
+    flashAlpha = 0.44;
+    triggerShake(7.5, 0.3);
     triggerHitStop(0.06);
   }
 
@@ -90,30 +95,29 @@ export function createFxOverlay(width = 480, height = 270) {
     if (spEffectTimer > 0) spEffectTimer = Math.max(0, spEffectTimer - dt);
     if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
 
-    const wantFrost = snap?.boss?.isBroken ? 0.22 : 0;
-    frostAmount += (wantFrost - frostAmount) * Math.min(1, dt * 5);
+    const wantBreak = snap?.boss?.isBroken ? 0.26 : 0;
+    breakVignette += (wantBreak - breakVignette) * Math.min(1, dt * 5);
   }
 
   function getShakeOffset() {
     if (shakeTime <= 0 || shakeMagnitude <= 0) return { x: 0, y: 0 };
-    const strength = shakeMagnitude * (shakeTime / 0.28);
+    const strength = shakeMagnitude * (shakeTime / Math.max(0.08, shakeDuration));
     return {
       x: Math.round((Math.random() * 2 - 1) * strength),
       y: Math.round((Math.random() * 2 - 1) * strength),
     };
   }
 
-  function drawBayerFrost(ctx) {
-    if (frostAmount < 0.03) return;
-    const threshold = frostAmount * 16;
+  function drawBreakVignette(ctx) {
+    if (breakVignette < 0.03) return;
+    const threshold = breakVignette * 16;
     ctx.save();
-    ctx.fillStyle = "rgba(125, 211, 252, 0.22)";
+    ctx.fillStyle = "rgba(250, 204, 21, 0.24)";
     for (let y = 0; y < height; y += 4) {
       for (let x = 0; x < width; x += 4) {
+        if (x >= 56 && x <= width - 56 && y >= 32) continue;
         const bayer = BAYER_4X4[(y >> 2) & 3][(x >> 2) & 3];
-        if (bayer < threshold && (x < 64 || x > width - 64 || y < 36)) {
-          ctx.fillRect(x, y, 2, 2);
-        }
+        if (bayer < threshold) ctx.fillRect(x, y, 2, 2);
       }
     }
     ctx.restore();
@@ -124,17 +128,18 @@ export function createFxOverlay(width = 480, height = 270) {
     const t = 1 - cutInTimer / cutInDuration;
     const slide = t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1;
     const barW = 148;
-    const x = Math.round(-barW + (barW + 14) * slide);
-    const y = 144;
+    const x = Math.round(-barW + (barW + 12) * slide);
+    const y = 148;
 
     ctx.save();
-    ctx.fillStyle = "rgba(9, 14, 24, 0.9)";
-    ctx.fillRect(x, y, barW, 24);
+    ctx.fillStyle = "rgba(8, 13, 24, 0.92)";
+    ctx.fillRect(x, y, barW, 22);
     ctx.fillStyle = cutInColor;
-    ctx.fillRect(x, y, 5, 24);
+    ctx.fillRect(x, y, 5, 22);
+    ctx.fillRect(x + barW - 3, y, 3, 22);
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 10px system-ui, sans-serif";
-    ctx.fillText(cutInLabel, x + 12, y + 15);
+    ctx.fillText(cutInLabel, x + 12, y + 14);
     ctx.restore();
   }
 
@@ -145,27 +150,35 @@ export function createFxOverlay(width = 480, height = 270) {
 
     ctx.save();
     if (spEffectId === "shield") {
-      const r = 36 + p * 22;
+      const rx = 38 + p * 22;
+      const ry = 30 + p * 16;
       ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(156, 166, r, r * 0.65, 0, 0, Math.PI * 2);
+      ctx.ellipse(MAIN_CENTER.x, MAIN_CENTER.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (spEffectId === "heal") {
-      ctx.fillStyle = `rgba(52, 211, 153, ${(alpha * 0.85).toFixed(2)})`;
+      ctx.fillStyle = `rgba(74, 222, 128, ${(alpha * 0.9).toFixed(2)})`;
       for (let i = 0; i < 7; i += 1) {
-        const px = 122 + i * 11;
-        const py = 196 - p * 46 - (i % 3) * 8;
-        ctx.fillRect(px, Math.round(py), 4, 8);
-        ctx.fillRect(px - 2, Math.round(py + 2), 8, 4);
+        const px = MAIN_CENTER.x - 32 + i * 11;
+        const py = Math.round(MAIN_CENTER.y + 28 - p * 44 - (i % 3) * 8);
+        ctx.fillRect(px, py, 3, 9);
+        ctx.fillRect(px - 3, py + 3, 9, 3);
       }
     } else if (spEffectId === "blind") {
+      const x1 = BOSS_CENTER.x - 10;
+      const y1 = 12;
       ctx.strokeStyle = `rgba(167, 139, 250, ${alpha.toFixed(2)})`;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(192, 150);
-      ctx.lineTo(256, 128);
-      ctx.lineTo(328, 112);
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 + 18, 44);
+      ctx.lineTo(x1 - 12, 70);
+      ctx.lineTo(BOSS_CENTER.x, BOSS_CENTER.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(245, 243, 255, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.restore();
@@ -174,41 +187,84 @@ export function createFxOverlay(width = 480, height = 270) {
   function drawUltCutscene(ctx) {
     if (ultTimer <= 0) return;
     const t = 1 - ultTimer / ultDuration;
-    const bandTarget = t < 0.36 ? t / 0.36 : t > 0.78 ? (1 - t) / 0.22 : 1;
-    const bandH = Math.round(Math.max(0, bandTarget) * 38);
+    const bandTarget = t < 0.28 ? t / 0.28 : t > 0.8 ? (1 - t) / 0.2 : 1;
+    const bandH = Math.round(Math.max(0, bandTarget) * 34);
 
     ctx.save();
-    ctx.fillStyle = "rgba(6, 10, 18, 0.9)";
+    // Dải điện ảnh đen trên dưới + viền vàng
+    ctx.fillStyle = "rgba(4, 12, 14, 0.92)";
     ctx.fillRect(0, 0, width, bandH);
     ctx.fillRect(0, height - bandH, width, bandH);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(0, bandH - 2, width, 2);
+    ctx.fillRect(0, height - bandH, width, 2);
 
-    if (t < 0.36) {
-      const r = Math.round(18 + (1 - t / 0.36) * 44);
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(156, 154, r, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      const strikeT = Math.min(1, (t - 0.36) / 0.42);
-      const beamX = Math.round(strikeT * (width + 140) - 70);
-      ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
-      ctx.fillRect(beamX, height * 0.45, 84, 12);
+    // Đường tốc độ xanh ngọc – vàng chạy ngang nền
+    if (t >= 0.12 && t < 0.82) {
+      for (let i = 0; i < 6; i += 1) {
+        const sy = bandH + 14 + i * 32;
+        const sx = Math.round(((t * 680 + i * 95) % (width + 120)) - 120);
+        ctx.fillStyle = i % 2 === 0 ? "rgba(74, 222, 128, 0.35)" : "rgba(250, 204, 21, 0.35)";
+        ctx.fillRect(sx, sy, 92, 2);
+      }
     }
 
-    ctx.fillStyle = "#fef08a";
-    ctx.font = "bold 14px system-ui, sans-serif";
-    ctx.fillText(t < 0.36 ? "TỤ LỰC..." : "NỘ KÍCH PHÁ GIỚI", 164, height * 0.5 + 4);
+    if (t < 0.36) {
+      // Pha 1: Tụ năng lượng quanh đầu rồng + mắt vàng lóe sáng
+      const p = t / 0.36;
+      const r = Math.round(14 + (1 - p) * 42);
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(MAIN_CENTER.x + 14, MAIN_CENTER.y - 10, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(MAIN_CENTER.x + 14, MAIN_CENTER.y - 10, Math.max(4, Math.round(p * 12)), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Pha 2: Luồng long trảm xanh ngọc – vàng – đỏ quét thẳng qua Boss
+      const strikeT = Math.min(1, (t - 0.36) / 0.44);
+      const beamX = Math.round(MAIN_CENTER.x + 18 + (BOSS_CENTER.x - MAIN_CENTER.x) * Math.min(1, strikeT * 1.4));
+      const beamAlpha = Math.max(0.15, 1 - strikeT * 0.75);
+
+      ctx.globalAlpha = beamAlpha;
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 24;
+      ctx.beginPath();
+      ctx.moveTo(MAIN_CENTER.x + 12, MAIN_CENTER.y - 8);
+      ctx.lineTo(beamX + 60, BOSS_CENTER.y - 14);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 14;
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Dòng tên tuyệt kỹ có viền tối sắc nét
+    const label = t < 0.36 ? "LONG LỰC TỤ KHÍ..." : "THIÊN HỎA • LONG TRẢM";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#04110e";
+    ctx.fillText(label, width * 0.5 + 1, height - bandH - 9);
+    ctx.fillStyle = t < 0.36 ? "#86efac" : "#fef08a";
+    ctx.fillText(label, width * 0.5, height - bandH - 10);
     ctx.restore();
   }
 
   function render(ctx) {
-    drawBayerFrost(ctx);
+    drawBreakVignette(ctx);
     drawSupportCastEffect(ctx);
 
     if (flashAlpha > 0.01) {
       ctx.save();
-      ctx.globalAlpha = Math.min(0.5, flashAlpha);
+      ctx.globalAlpha = Math.min(0.48, flashAlpha);
       ctx.fillStyle = flashColor;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
