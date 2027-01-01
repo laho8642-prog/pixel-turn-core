@@ -238,7 +238,8 @@ function bindBattleFxEvents({
       const isUlt = p.skillId === mainDef.skills.ult;
       const isBrokenHit = isBossTarget && Boolean(engine.getSnapshot()?.boss?.isBroken);
       const kind = isUlt ? "ult" : isBrokenHit ? "dmg-heavy" : "dmg";
-      hud.pushFloat(side, `-${val}`, kind);
+      if (isUlt && isBossTarget) fxOverlay.setUltDamage(val);
+      else hud.pushFloat(side, `-${val}`, kind);
     }
   });
 
@@ -437,6 +438,7 @@ function bootStage5() {
     hud.clearFloats();
     hud.setStageOpen(false);
     engine.reset();
+    fxOverlay.cancelUltCutscene();
     renderHudNow();
   }
 
@@ -467,6 +469,7 @@ function bootStage5() {
         lastObservedSnapKey = "";
         hud.clearFloats();
         engine.reset();
+        fxOverlay.cancelUltCutscene();
       }
       renderHudNow();
     },
@@ -475,6 +478,7 @@ function bootStage5() {
       lastObservedSnapKey = "";
       hud.clearFloats();
       engine.reset();
+      fxOverlay.cancelUltCutscene();
       renderHudNow();
     },
     onToggleStages: () => {
@@ -514,6 +518,7 @@ function bootStage5() {
           lastObservedSnapKey = "";
           hud.clearFloats();
           engine.reset();
+          fxOverlay.cancelUltCutscene();
         }
         showSound();
         clearLogs();
@@ -543,11 +548,12 @@ function bootStage5() {
 
   const loop = createGameLoop({
     update: (dt) => {
-      engine.update(dt);
+      // Đứng hình trận đấu tới khi cutscene xong, Boss không đánh chen ngang
+      if (!fxOverlay.isUltPlaying()) engine.update(dt);
       bgLayer.update(dt);
       const snap = engine.getSnapshot();
       observeSnapshotFx(snap);
-      if (!fxOverlay.isHitStopped()) {
+      if (!fxOverlay.isHitStopped() && !fxOverlay.isUltPlaying()) {
         trailBuffer.update(dt);
         actorLayer.update(dt, snap);
       }
