@@ -4,10 +4,18 @@ import { CONFIG } from "./core/config.js";
 import { installErrorOverlay, reportError } from "./core/error_overlay.js";
 import { BATTLE_EVENTS, createEventBus } from "./core/event_bus.js";
 import { createGameLoop } from "./core/game_loop.js";
-import { bindRecords, loadSave, resetSave, writeSave } from "./core/save.js";
+import {
+  DEFAULT_STAGE_ID,
+  bindRecords,
+  getStageRecord,
+  isStageUnlocked,
+  loadSave,
+  resetSave,
+  writeSave,
+} from "./core/save.js";
 import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { STATUSES } from "./data/statuses.js";
-import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
+import { MAIN_UNIT, STAGES, SUPPORT_UNITS } from "./data/units.js";
 import { createActorLayer } from "./render/actor_layer.js";
 import { createBgLayer } from "./render/bg_layer.js";
 import { createFxOverlay } from "./render/fx_overlay.js";
@@ -41,7 +49,7 @@ function hasStatusId(list, targetId) {
   return normalizeStatusList(list).some((s) => s.id === targetId);
 }
 
-function validateDataIntegrity({ mainDef, bossDef, supportDefs }) {
+function validateDataIntegrity({ mainDef, stages, supportDefs }) {
   if (!mainDef?.skills) throw new Error("Thiếu cấu hình skills cho Main.");
   for (const id of Object.values(mainDef.skills)) {
     if (!SKILLS[id]) throw new Error(`Thiếu skill Main: ${id}`);
@@ -49,37 +57,52 @@ function validateDataIntegrity({ mainDef, bossDef, supportDefs }) {
   for (const sp of supportDefs) {
     if (!SKILLS[sp.skillId]) throw new Error(`Thiếu skill ${sp.id}: ${sp.skillId}`);
   }
-  if (!Array.isArray(bossDef?.pattern) || bossDef.pattern.length === 0) {
-    throw new Error(`Boss ${bossDef?.id || "?"} thiếu pattern.`);
+  if (!Array.isArray(stages) || stages.length === 0) {
+    throw new Error("Thiếu danh sách STAGES.");
   }
-  for (const id of bossDef.pattern) {
-    if (!SKILLS[id]) throw new Error(`Thiếu skill Boss (${bossDef.id}): ${id}`);
+  const stageIds = new Set();
+  for (const st of stages) {
+    if (!st?.id || typeof st.id !== "string") throw new Error("Có màn chơi thiếu id.");
+    if (stageIds.has(st.id)) throw new Error(`Trùng stage id: ${st.id}`);
+    stageIds.add(st.id);
+    const bossDef = st.boss;
+    if (!bossDef || !Array.isArray(bossDef.pattern) || bossDef.pattern.length === 0) {
+      throw new Error(`Boss màn ${st.id} thiếu pattern.`);
+    }
+    for (const id of bossDef.pattern) {
+      if (!SKILLS[id]) throw new Error(`Thiếu skill Boss (${st.id}): ${id}`);
+    }
+    if (!Array.isArray(bossDef.weaknesses)) {
+      throw new Error(`Boss màn ${st.id} thiếu danh sách weaknesses.`);
+    }
+    for (const elKey of bossDef.weaknesses) {
+      if (!ELEMENT_LABELS[elKey]) throw new Error(`Sai hệ điểm yếu ${elKey} ở màn ${st.id}`);
+    }
+    if (!Number.isFinite(bossDef.maxHp) || bossDef.maxHp <= 0) {
+      throw new Error(`maxHp không hợp lệ ở màn ${st.id}`);
+    }
+    if (!Number.isFinite(bossDef.maxToughness) || bossDef.maxToughness <= 0) {
+      throw new Error(`maxToughness không hợp lệ ở màn ${st.id}`);
+    }
+    if (
+      bossDef.recoverToughness !== undefined &&
+      (!Number.isFinite(bossDef.recoverToughness) ||
+        bossDef.recoverToughness <= 0 ||
+        bossDef.recoverToughness > bossDef.maxToughness)
+    ) {
+      throw new Error(`recoverToughness không hợp lệ ở màn ${st.id}`);
+    }
+    if (
+      bossDef.breakMult !== undefined &&
+      (!Number.isFinite(bossDef.breakMult) || bossDef.breakMult < 1)
+    ) {
+      throw new Error(`breakMult không hợp lệ ở màn ${st.id}`);
+    }
   }
-  if (!Array.isArray(bossDef.weaknesses)) {
-    throw new Error(`Boss ${bossDef.id} thiếu danh sách weaknesses.`);
-  }
-  for (const elKey of bossDef.weaknesses) {
-    if (!ELEMENT_LABELS[elKey]) throw new Error(`Sai hệ điểm yếu ${elKey} trên Boss ${bossDef.id}`);
-  }
-  if (!Number.isFinite(bossDef.maxHp) || bossDef.maxHp <= 0) {
-    throw new Error(`maxHp không hợp lệ trên Boss ${bossDef.id}`);
-  }
-  if (!Number.isFinite(bossDef.maxToughness) || bossDef.maxToughness <= 0) {
-    throw new Error(`maxToughness không hợp lệ trên Boss ${bossDef.id}`);
-  }
-  if (
-    bossDef.recoverToughness !== undefined &&
-    (!Number.isFinite(bossDef.recoverToughness) ||
-      bossDef.recoverToughness <= 0 ||
-      bossDef.recoverToughness > bossDef.maxToughness)
-  ) {
-    throw new Error(`recoverToughness không hợp lệ trên Boss ${bossDef.id}`);
-  }
-  if (
-    bossDef.breakMult !== undefined &&
-    (!Number.isFinite(bossDef.breakMult) || bossDef.breakMult < 1)
-  ) {
-    throw new Error(`breakMult không hợp lệ trên Boss ${bossDef.id}`);
+  for (const st of stages) {
+    if (st.unlockAfter && (!stageIds.has(st.unlockAfter) || st.unlockAfter === st.id)) {
+      throw new Error(`unlockAfter không hợp lệ ở màn ${st.id}: ${st.unlockAfter}`);
+    }
   }
   for (const sk of Object.values(SKILLS)) {
     if (!ELEMENT_LABELS[sk.element]) throw new Error(`Thiếu nhãn hệ cho ${sk.id}`);
@@ -97,6 +120,16 @@ function validateDataIntegrity({ mainDef, bossDef, supportDefs }) {
   }
 }
 
+function resolveActiveStage(save) {
+  const saved = STAGES.find((st) => st.id === save?.selectedStage);
+  if (saved && isStageUnlocked(save, saved)) return saved;
+  return (
+    STAGES.find((st) => st.id === DEFAULT_STAGE_ID) ||
+    STAGES.find((st) => isStageUnlocked(save, st)) ||
+    STAGES[0]
+  );
+}
+
 function bindBattleFxEvents({
   bus,
   engine,
@@ -104,7 +137,7 @@ function bindBattleFxEvents({
   fxOverlay,
   hud,
   mainDef,
-  bossDef,
+  getBossDef,
   supportDefs,
   pushLog,
   clearLogs,
@@ -180,17 +213,18 @@ function bindBattleFxEvents({
     if (snap?.main && snap?.boss) {
       syncPrev(snap, snap.turnCount ?? 1);
     }
-    pushLog("Bắt đầu trận mới — dữ liệu sạch.");
+    pushLog(`Bắt đầu trận mới — ${getBossDef().name}.`);
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_START, (p = {}) => {
+    const bossDef = getBossDef();
     const skName = SKILLS[p.skillId]?.name || p.skillId;
     const actorName = p.casterId === bossDef.id ? bossDef.name : mainDef.name;
     pushLog(`${actorName}: ${skName}`);
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_HIT, (p = {}) => {
-    const isBossTarget = p.targetId === bossDef.id;
+    const isBossTarget = p.targetId === getBossDef().id;
     const side = isBossTarget ? "boss" : "main";
     const absorbed = Number(p.absorbed) || 0;
     const hpDamage = Number(p.hpDamage) || 0;
@@ -210,13 +244,13 @@ function bindBattleFxEvents({
 
   handlers.set(BATTLE_EVENTS.HEAL, (p = {}) => {
     const amount = Number(p.amount) || 0;
-    const side = p.targetId === bossDef.id ? "boss" : "main";
+    const side = p.targetId === getBossDef().id ? "boss" : "main";
     hud.pushFloat(side, amount > 0 ? `HỒI +${amount}` : "ĐẦY HP", "heal");
   });
 
   handlers.set(BATTLE_EVENTS.SHIELD_APPLIED, (p = {}) => {
     const amount = Number(p.amount) || 0;
-    const side = p.targetId === bossDef.id ? "boss" : "main";
+    const side = p.targetId === getBossDef().id ? "boss" : "main";
     hud.pushFloat(side, `KHIÊN ${amount}`, "shield");
   });
 
@@ -229,7 +263,7 @@ function bindBattleFxEvents({
 
   handlers.set(BATTLE_EVENTS.BREAK_RECOVER, (p = {}) => {
     hud.pushFloat("boss", `HỒI GIÁP ${p.toughness ?? ""}`.trim(), "info");
-    pushLog(`Boss hồi ${p.toughness ?? "?"} giáp + gắn KHÁNG.`);
+    pushLog(`${getBossDef().name} hồi ${p.toughness ?? "?"} giáp + gắn KHÁNG.`);
   });
 
   handlers.set(BATTLE_EVENTS.SP_QUEUED, (p = {}) => {
@@ -244,7 +278,7 @@ function bindBattleFxEvents({
 
   handlers.set(BATTLE_EVENTS.ACTION_MISS, () => {
     hud.pushFloat("main", "HỤT!", "miss");
-    pushLog("Boss đánh hụt (MÙ)!");
+    pushLog(`${getBossDef().name} đánh hụt (MÙ)!`);
   });
 
   handlers.set(BATTLE_EVENTS.ULT_START, (p = {}) => {
@@ -273,12 +307,16 @@ function bindBattleFxEvents({
   return { syncDelta };
 }
 
-function bootStage4() {
+function bootStage5() {
   const mainDef = MAIN_UNIT;
-  const bossDef = BOSS_UNIT;
+  const stages = STAGES;
   const supportDefs = SUPPORT_UNITS;
 
-  validateDataIntegrity({ mainDef, bossDef, supportDefs });
+  validateDataIntegrity({ mainDef, stages, supportDefs });
+
+  const save = loadSave();
+  let activeStage = resolveActiveStage(save);
+  save.selectedStage = activeStage.id;
 
   const canvas = document.getElementById("game-canvas");
   if (!canvas) throw new Error("Không tìm thấy #game-canvas.");
@@ -303,7 +341,12 @@ function bootStage4() {
     logs.length = 0;
   };
 
-  const engine = createBattleEngine({ bus, mainDef, bossDef, supportDefs });
+  const engine = createBattleEngine({
+    bus,
+    mainDef,
+    bossDef: activeStage.boss,
+    supportDefs,
+  });
   const bgLayer = createBgLayer(W, H);
   const trailBuffer = createTrailBuffer(W, H);
   const actorLayer = createActorLayer(trailBuffer);
@@ -315,6 +358,7 @@ function bootStage4() {
     statuses: STATUSES,
     skills: SKILLS,
     mainUnit: mainDef,
+    stages,
   });
 
   const { syncDelta } = bindBattleFxEvents({
@@ -324,14 +368,13 @@ function bootStage4() {
     fxOverlay,
     hud,
     mainDef,
-    bossDef,
+    getBossDef: () => activeStage.boss,
     supportDefs,
     pushLog,
     clearLogs,
   });
 
-  const save = loadSave();
-  bindRecords(bus, BATTLE_EVENTS, save, pushLog);
+  bindRecords(bus, BATTLE_EVENTS, save, pushLog, () => activeStage.id);
   const audio = createAudio(bus, BATTLE_EVENTS, () => save.sound);
   const { soundBtn } = hud.elements;
   const showSound = () => {
@@ -339,51 +382,121 @@ function bootStage4() {
   };
   showSound();
 
-  const recordsLine = () =>
-    `Thành tích: thắng ${save.wins}, thua ${save.losses}, nhanh nhất ${save.bestTurns || "-"} lượt.`;
+  const recordsLine = () => {
+    const rec = getStageRecord(save, activeStage.id);
+    return `Thành tích ${activeStage.label}: thắng ${rec.wins}, thua ${rec.losses}, nhanh nhất ${rec.bestTurns || "-"} lượt.`;
+  };
 
+  function getStageInfo(st) {
+    const rec = getStageRecord(save, st.id);
+    return {
+      active: st.id === activeStage.id,
+      unlocked: isStageUnlocked(save, st),
+      wins: rec.wins,
+      losses: rec.losses,
+      bestTurns: rec.bestTurns,
+    };
+  }
+
+  let fps = 0;
   let lastObservedSnapKey = "";
+
+  function renderHudNow(snap = engine.getSnapshot()) {
+    hud.render(snap, {
+      fps,
+      logs,
+      records: getStageRecord(save, activeStage.id),
+      stageLabel: activeStage.label,
+      getStageInfo,
+    });
+  }
+
   function observeSnapshotFx(snap) {
     if (!snap?.main || !snap?.boss) return;
     const statusSig = getStatusKey(snap.boss.statuses);
-    const key = `${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield ?? 0}|${snap.boss.hp}|${statusSig}`;
+    const key = `${activeStage.id}|${snap.turnCount}|${snap.phase}|${snap.main.hp}|${snap.main.shield ?? 0}|${snap.boss.hp}|${statusSig}`;
     if (key === lastObservedSnapKey) return;
     lastObservedSnapKey = key;
     syncDelta(snap);
   }
 
-  let fps = 0;
+  function switchStage(stageId) {
+    const target = stages.find((st) => st.id === stageId);
+    if (!target || !isStageUnlocked(save, target)) return;
+    audio.playTap("ui");
+    if (target.id === activeStage.id) {
+      hud.setStageOpen(false);
+      renderHudNow();
+      return;
+    }
+    activeStage = target;
+    save.selectedStage = target.id;
+    writeSave(save);
+    engine.setBoss(activeStage.boss);
+    lastObservedSnapKey = "";
+    hud.clearFloats();
+    hud.setStageOpen(false);
+    engine.reset();
+    renderHudNow();
+  }
 
   bindInputHandlers(hud.elements, {
     onBasic: () => {
+      if (hud.isStageOpen()) return;
       audio.playTap("basic");
       engine.playerBasic();
     },
     onSkill: () => {
+      if (hud.isStageOpen()) return;
       audio.playTap("skill");
       engine.playerSkill();
     },
     onUlt: () => {
+      if (hud.isStageOpen()) return;
       audio.playTap("ult");
       engine.queueUlt();
     },
     onSupport: (id) => {
+      if (hud.isStageOpen()) return;
       audio.playTap("skill");
       engine.queueSupport(id);
     },
     onReset: () => {
       audio.playTap("ui");
       if (hud.armResetConfirm()) {
+        lastObservedSnapKey = "";
         hud.clearFloats();
         engine.reset();
       }
-      hud.render(engine.getSnapshot(), { fps, logs, records: save });
+      renderHudNow();
     },
     onReplay: () => {
       audio.playTap("ui");
+      lastObservedSnapKey = "";
       hud.clearFloats();
       engine.reset();
-      hud.render(engine.getSnapshot(), { fps, logs, records: save });
+      renderHudNow();
+    },
+    onToggleStages: () => {
+      audio.playTap("ui");
+      hud.toggleStage();
+      renderHudNow();
+    },
+    onOpenStages: () => {
+      audio.playTap("ui");
+      hud.setStageOpen(true);
+      renderHudNow();
+    },
+    onCloseStages: () => {
+      audio.playTap("ui");
+      hud.setStageOpen(false);
+      renderHudNow();
+    },
+    onSelectStage: switchStage,
+    onEscape: () => {
+      if (hud.isStageOpen()) hud.setStageOpen(false);
+      else hud.setLogOpen(false);
+      renderHudNow();
     },
     onToggleSound: () => {
       save.sound = !save.sound;
@@ -394,11 +507,19 @@ function bootStage4() {
     onResetSave: () => {
       if (hud.armResetSaveConfirm()) {
         Object.assign(save, resetSave());
+        const nextStage = resolveActiveStage(save);
+        if (nextStage.id !== activeStage.id) {
+          activeStage = nextStage;
+          engine.setBoss(activeStage.boss);
+          lastObservedSnapKey = "";
+          hud.clearFloats();
+          engine.reset();
+        }
         showSound();
         clearLogs();
         pushLog("Đã xóa toàn bộ dữ liệu lưu.");
         pushLog(recordsLine());
-        hud.render(engine.getSnapshot(), { fps, logs, records: save });
+        renderHudNow();
       }
     },
     onToggleLog: () => hud.toggleLog(),
@@ -417,7 +538,7 @@ function bootStage4() {
     fxOverlay.render(ctx);
     ctx.restore();
 
-    hud.render(snap, { fps, logs, records: save });
+    renderHudNow(snap);
   }
 
   const loop = createGameLoop({
@@ -444,7 +565,7 @@ function bootStage4() {
 }
 
 try {
-  bootStage4();
+  bootStage5();
 } catch (err) {
   reportError("BOOT ERROR", err.message || String(err), err.stack || "");
 }
