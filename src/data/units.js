@@ -11,7 +11,7 @@ export const ROSTER = Object.freeze([
     maxHp: 820,
     def: 60,
     startEnergy: 0,
-    atk: 128,
+    atk: 132,
     spd: 108,
     maxEnergy: 100,
     skills: Object.freeze({
@@ -35,7 +35,7 @@ export const ROSTER = Object.freeze([
     maxHp: 980,
     def: 82,
     startEnergy: 0,
-    atk: 122,
+    atk: 118,
     spd: 96,
     maxEnergy: 100,
     skills: Object.freeze({
@@ -59,7 +59,7 @@ export const ROSTER = Object.freeze([
     maxHp: 860,
     def: 68,
     startEnergy: 0,
-    atk: 118,
+    atk: 114,
     spd: 114,
     maxEnergy: 100,
     skills: Object.freeze({
@@ -83,7 +83,7 @@ export const ROSTER = Object.freeze([
     maxHp: 900,
     def: 74,
     startEnergy: 0,
-    atk: 124,
+    atk: 120,
     spd: 106,
     maxEnergy: 100,
     skills: Object.freeze({
@@ -179,8 +179,8 @@ export const BOSS_2_UNIT = Object.freeze({
   sprite: "./assets/deoxys_front.webp",
   spriteBack: "./assets/deoxys_back.webp",
   weaknesses: Object.freeze(["ember", "frost", "spark"]),
-  hp: 2050,
-  maxHp: 2050,
+  hp: 2250,
+  maxHp: 2250,
   def: 60,
   atk: 124,
   spd: 118,
@@ -201,8 +201,8 @@ export const STAGES = Object.freeze([
   Object.freeze({
     id: "boss_2",
     label: "MÀN 2",
-    tagline: "Nhanh · Mỏng · Yếu Long/Thủy/Ảnh",
-    unlockAfter: null, // Chặng 6C sẽ đổi thành "boss_1"
+    tagline: "Nhanh · Giáp mỏng · Yếu Long/Thủy/Ảnh",
+    unlockAfter: "boss_1", // Chặng 6C: thắng Màn 1 để mở khóa
     boss: BOSS_2_UNIT,
   }),
 ]);
