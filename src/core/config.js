@@ -1,5 +1,5 @@
 export const CONFIG = Object.freeze({
-  build: "t6a.1",
+  build: "t6c.1",
 
   display: Object.freeze({
     logicalWidth: 480,
@@ -28,10 +28,10 @@ export const CONFIG = Object.freeze({
 
   supportCharge: Object.freeze({
     maxCharge: 100,
-    baseTurnGain: 8,   // cũ 12
-    onMainBasic: 14,   // cũ 22
-    onMainSkill: 20,   // cũ 32
-    onMainBreak: 12,   // cũ 18
+    baseTurnGain: 8,
+    onMainBasic: 14,
+    onMainSkill: 20,
+    onMainBreak: 12,
   }),
 
   dev: Object.freeze({
