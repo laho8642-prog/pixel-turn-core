@@ -10,6 +10,7 @@ export const ULT_PRESETS = Object.freeze({
   rayquaza: Object.freeze({
     id: "rayquaza",
     sprite: "./assets/rayquaza_front.webp",
+    faceLeft: false, // Đổi thành true nếu ảnh rayquaza_front.webp quay mặt sang trái
     skillName: "HỌA LONG ĐIỂM TÌNH",
     motif: "seal",
     bgIntro: "#030c10",
@@ -33,6 +34,7 @@ export const ULT_PRESETS = Object.freeze({
   groudon: Object.freeze({
     id: "groudon",
     sprite: "./assets/groudon_front.webp",
+    faceLeft: true,
     skillName: "ĐOẠN NHAI CHI KIẾM",
     motif: "quake",
     bgIntro: "#140604",
@@ -56,6 +58,7 @@ export const ULT_PRESETS = Object.freeze({
   kyogre: Object.freeze({
     id: "kyogre",
     sprite: "./assets/kyogre_front.webp",
+    faceLeft: true,
     skillName: "CĂN NGUYÊN BA ĐỘNG",
     motif: "tide",
     bgIntro: "#020917",
@@ -79,6 +82,7 @@ export const ULT_PRESETS = Object.freeze({
   giratina: Object.freeze({
     id: "giratina",
     sprite: "./assets/giratina_front.webp",
+    faceLeft: true,
     skillName: "ÁM ẢNH TIỀM KÍCH",
     motif: "rift",
     bgIntro: "#090312",
@@ -184,6 +188,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     x: target?.x ?? width * 0.74,
     y: target?.y ?? height * 0.56,
   });
+  const shouldFlip = (dir) => (dir > 0 ? Boolean(theme.faceLeft) : !theme.faceLeft);
 
   // Chạm màn đấu để tua nhanh tới đòn lao vào Boss
   window.addEventListener("pointerdown", (e) => {
@@ -332,8 +337,9 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     ctx.save();
     ctx.globalAlpha = clamp01(alpha);
     ctx.translate(Math.round(x), Math.round(y));
-    if (flipX) ctx.scale(-1, 1);
+    // Xoay TRƯỚC khi lật ngang để góc nghiêng lao tới khớp hướng nhìn khi flip ảnh
     if (rot) ctx.rotate(rot);
+    if (flipX) ctx.scale(-1, 1);
 
     const entry = theme.sprite ? getSpriteEntry(theme.sprite) : null;
     if (entry?.state === "ready" && entry.color) {
@@ -381,7 +387,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     const h = height * lerp(0.6, 0.76, k);
 
     drawUnit(ctx, x, y, h, {
-      flipX: dir < 0,
+      flipX: shouldFlip(dir),
       mode: p < 0.32 ? "dark" : "normal",
     });
     if (p >= 0.32 && p < 0.46) {
@@ -432,7 +438,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     const bob = Math.sin(p * 10) * 3 * unit;
     const h = height * lerp(0.76, 0.86, ease(p));
     drawUnit(ctx, restX + shake, cy + bob + shake * 0.5, h, {
-      flipX: dir < 0,
+      flipX: shouldFlip(dir),
       mode: p > 0.86 ? "flash" : "normal",
     });
 
@@ -471,8 +477,8 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
       const k = ease(p / 0.22);
       const x = lerp(restX, backX, k);
       drawUnit(ctx, x, cy, height * 0.86, {
-        flipX: dir < 0,
-        rot: -0.06,
+        flipX: shouldFlip(dir),
+        rot: -0.06 * dir,
         mode: p > 0.12 ? "flash" : "normal",
       });
       return;
@@ -487,14 +493,14 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     for (let g = 2; g >= 1; g -= 1) {
       const gk = easeIn(Math.max(0, q - g * 0.12));
       drawUnit(ctx, lerp(backX, t.x, gk), lerp(cy, t.y, gk), h * (0.98 + g * 0.03), {
-        flipX: dir < 0,
-        rot: 0.14,
+        flipX: shouldFlip(dir),
+        rot: 0.14 * dir,
         alpha: g === 2 ? 0.18 : 0.34,
         mode: "sil",
       });
     }
 
-    drawUnit(ctx, curX, curY, h, { flipX: dir < 0, rot: 0.14 });
+    drawUnit(ctx, curX, curY, h, { flipX: shouldFlip(dir), rot: 0.14 * dir });
     const fx = curX + dir * h * 0.26;
     circle(ctx, fx, curY, 26 * unit, hexToRgba(theme.glow, 0.32));
     flare(ctx, fx, curY, 54 * unit, 26 * unit, 4 * unit, theme.accent);
