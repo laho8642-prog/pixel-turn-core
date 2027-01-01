@@ -10,7 +10,7 @@ export const ULT_PRESETS = Object.freeze({
   rayquaza: Object.freeze({
     id: "rayquaza",
     sprite: "./assets/rayquaza_front.webp",
-    faceLeft: false, // Đổi thành true nếu ảnh rayquaza_front.webp quay mặt sang trái
+    faceLeft: true, // Đổi thành true nếu ảnh rayquaza_front.webp quay mặt sang trái
     skillName: "HỌA LONG ĐIỂM TÌNH",
     motif: "seal",
     bgIntro: "#030c10",
