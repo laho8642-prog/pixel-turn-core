@@ -440,7 +440,6 @@ function bootStage6B() {
 
   function resolveSupportId(rawId) {
     const snap = engine.getSnapshot();
-    if (snap.supports.some((s) => s.id === rawId)) return rawId;
     const idx = slotKeys.indexOf(rawId);
     if (idx >= 0 && snap.supports[idx]) return snap.supports[idx].id;
     return rawId;
