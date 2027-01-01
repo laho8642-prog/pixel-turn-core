@@ -1,3 +1,6 @@
+import { SKILLS } from "../data/skills.js";
+import { SUPPORT_UNITS } from "../data/units.js";
+import { getSpriteEntry } from "./actor_layer.js";
 import { createUltCutscene } from "./ult_cutscene.js";
 
 const BAYER_4X4 = [
@@ -7,11 +10,24 @@ const BAYER_4X4 = [
   [15, 7, 13, 5],
 ];
 
-const SUPPORT_META = {
-  shield: { label: "KHIÊN TRẬN", color: "#38bdf8" },
-  heal: { label: "LƯU QUANG", color: "#34d399" },
-  blind: { label: "LÔI MÙ", color: "#a78bfa" },
+const SUB_TEXT_COLORS = {
+  shield: "#fca5a5",
+  heal: "#7dd3fc",
+  blind: "#d8b4fe",
 };
+
+const SUPPORT_META = new Map(
+  SUPPORT_UNITS.map((sp) => [
+    sp.id,
+    {
+      label: sp.name.toUpperCase(),
+      skillName: SKILLS[sp.skillId]?.name || sp.roleTag || "",
+      color: sp.color || "#38bdf8",
+      subColor: SUB_TEXT_COLORS[sp.id] || "#fde047",
+      sprite: sp.sprite || null,
+    },
+  ])
+);
 
 const MAIN_CENTER = { x: 152, y: 146 };
 const BOSS_CENTER = { x: 322, y: 104 };
@@ -23,17 +39,21 @@ export function createFxOverlay(width = 480, height = 270) {
   let hitStopTime = 0;
 
   let cutInTimer = 0;
-  const cutInDuration = 0.42;
-  let cutInLabel = "";
-  let cutInColor = "#38bdf8";
+  const cutInDuration = 0.72;
+  let cutInMeta = null;
 
   let spEffectId = "";
   let spEffectTimer = 0;
-  const spEffectDuration = 0.5;
+  const spEffectDuration = 0.52;
 
   let breakVignette = 0;
   let flashAlpha = 0;
   let flashColor = "#ffffff";
+
+  // Tải trước ảnh mặt trước của 3 Support để mini cut-in hiện ngay khi bấm
+  for (const meta of SUPPORT_META.values()) {
+    if (meta.sprite) getSpriteEntry(meta.sprite);
+  }
 
   function triggerShake(magnitude = 4, duration = 0.16) {
     shakeMagnitude = Math.max(shakeMagnitude, magnitude);
@@ -56,9 +76,13 @@ export function createFxOverlay(width = 480, height = 270) {
   });
 
   function triggerSupportCutIn(id) {
-    const meta = SUPPORT_META[id] || { label: String(id || "SP").toUpperCase(), color: "#38bdf8" };
-    cutInLabel = meta.label;
-    cutInColor = meta.color;
+    cutInMeta = SUPPORT_META.get(id) || {
+      label: String(id || "SP").toUpperCase(),
+      skillName: "",
+      color: "#38bdf8",
+      subColor: "#fde047",
+      sprite: null,
+    };
     cutInTimer = cutInDuration;
   }
 
@@ -66,13 +90,13 @@ export function createFxOverlay(width = 480, height = 270) {
     spEffectId = id;
     spEffectTimer = spEffectDuration;
     if (id === "shield") {
-      flashColor = "#38bdf8";
-      flashAlpha = 0.18;
+      flashColor = "#f59e0b";
+      flashAlpha = 0.2;
     } else if (id === "heal") {
-      flashColor = "#34d399";
-      flashAlpha = 0.18;
+      flashColor = "#38bdf8";
+      flashAlpha = 0.2;
     } else if (id === "blind") {
-      flashColor = "#a78bfa";
+      flashColor = "#a855f7";
       flashAlpha = 0.24;
       triggerShake(4.5, 0.18);
     }
@@ -125,22 +149,66 @@ export function createFxOverlay(width = 480, height = 270) {
   }
 
   function drawSupportCutIn(ctx) {
-    if (cutInTimer <= 0) return;
+    if (cutInTimer <= 0 || !cutInMeta) return;
     const t = 1 - cutInTimer / cutInDuration;
-    const slide = t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1;
-    const barW = 148;
-    const x = Math.round(-barW + (barW + 12) * slide);
-    const y = 148;
+    const slide =
+      t < 0.18
+        ? 1 - (1 - t / 0.18) ** 3
+        : t > 0.82
+        ? Math.max(0, (1 - t) / 0.18)
+        : 1;
+
+    const barW = 172;
+    const barH = 38;
+    const x = Math.round(-barW + (barW + 8) * slide);
+    const y = 106;
 
     ctx.save();
-    ctx.fillStyle = "rgba(8, 13, 24, 0.92)";
-    ctx.fillRect(x, y, barW, 22);
-    ctx.fillStyle = cutInColor;
-    ctx.fillRect(x, y, 5, 22);
-    ctx.fillRect(x + barW - 3, y, 3, 22);
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = "rgba(8, 13, 24, 0.94)";
+    ctx.fillRect(x, y, barW, barH);
+    ctx.fillStyle = cutInMeta.color;
+    ctx.fillRect(x, y, 4, barH);
+    ctx.fillRect(x + barW - 3, y, 3, barH);
+    ctx.fillRect(x + 4, y + barH - 1, barW - 7, 1);
+
+    // Nền nhấn nhẹ sau khung ảnh chân dung
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = cutInMeta.color;
+    ctx.fillRect(x + 4, y, 38, barH - 1);
+    ctx.globalAlpha = 1;
+
+    const entry = cutInMeta.sprite ? getSpriteEntry(cutInMeta.sprite) : null;
+    if (entry?.state === "ready") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + 5, y + 1, 36, barH - 2);
+      ctx.clip();
+      const scale = Math.min(34 / entry.w, 34 / entry.h);
+      const dw = Math.max(1, Math.round(entry.w * scale));
+      const dh = Math.max(1, Math.round(entry.h * scale));
+      ctx.drawImage(
+        entry.color,
+        Math.round(x + 23 - dw / 2),
+        Math.round(y + barH / 2 - dh / 2),
+        dw,
+        dh
+      );
+      ctx.restore();
+    }
+
+    const tx = x + 47;
+    const maxTextW = barW - 54;
     ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 10px system-ui, sans-serif";
-    ctx.fillText(cutInLabel, x + 12, y + 14);
+    ctx.font = "900 11px system-ui, sans-serif";
+    ctx.fillText(cutInMeta.label, tx, y + 16, maxTextW);
+    if (cutInMeta.skillName) {
+      ctx.fillStyle = cutInMeta.subColor;
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.fillText(cutInMeta.skillName, tx, y + 29, maxTextW);
+    }
+
     ctx.restore();
   }
 
@@ -151,34 +219,44 @@ export function createFxOverlay(width = 480, height = 270) {
 
     ctx.save();
     if (spEffectId === "shield") {
-      const rx = 42 + p * 24;
-      const ry = 32 + p * 16;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+      const rx = 42 + p * 26;
+      const ry = 32 + p * 18;
+      ctx.strokeStyle = `rgba(251, 191, 36, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(MAIN_CENTER.x, MAIN_CENTER.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${(alpha * 0.7).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(MAIN_CENTER.x, MAIN_CENTER.y, rx - 7, ry - 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (spEffectId === "heal") {
-      ctx.fillStyle = `rgba(74, 222, 128, ${(alpha * 0.9).toFixed(2)})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${(alpha * 0.92).toFixed(2)})`;
       for (let i = 0; i < 7; i += 1) {
         const px = MAIN_CENTER.x - 32 + i * 11;
         const py = Math.round(MAIN_CENTER.y + 28 - p * 44 - (i % 3) * 8);
         ctx.fillRect(px, py, 3, 9);
         ctx.fillRect(px - 3, py + 3, 9, 3);
       }
+      ctx.fillStyle = `rgba(186, 230, 253, ${(alpha * 0.85).toFixed(2)})`;
+      for (let i = 0; i < 4; i += 1) {
+        const px = MAIN_CENTER.x - 22 + i * 15;
+        const py = Math.round(MAIN_CENTER.y + 18 - p * 38 - (i % 2) * 10);
+        ctx.fillRect(px, py, 2, 4);
+      }
     } else if (spEffectId === "blind") {
-      const x1 = BOSS_CENTER.x - 10;
-      const y1 = 12;
-      ctx.strokeStyle = `rgba(167, 139, 250, ${alpha.toFixed(2)})`;
+      const x1 = BOSS_CENTER.x - 12;
+      ctx.strokeStyle = `rgba(168, 85, 247, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 + 18, 44);
-      ctx.lineTo(x1 - 12, 70);
+      ctx.moveTo(x1, 10);
+      ctx.lineTo(x1 + 20, 44);
+      ctx.lineTo(x1 - 12, 72);
       ctx.lineTo(BOSS_CENTER.x, BOSS_CENTER.y);
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(245, 243, 255, ${alpha.toFixed(2)})`;
+      ctx.strokeStyle = `rgba(243, 232, 255, ${alpha.toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
