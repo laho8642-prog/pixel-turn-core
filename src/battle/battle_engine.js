@@ -37,6 +37,7 @@ export function createBattleEngine({
   bossDef = BOSS_UNIT,
   supportDefs = SUPPORT_UNITS,
 } = {}) {
+  let activeBossDef = bossDef;
   const queue = createInterruptQueue();
   const s = {
     phase: PHASE.PLAYER_TURN,
@@ -55,6 +56,12 @@ export function createBattleEngine({
 
   function emit(name, payload) {
     if (bus) bus.emit(name, payload);
+  }
+
+  function setBoss(nextBossDef) {
+    if (!nextBossDef || typeof nextBossDef !== "object") return false;
+    activeBossDef = nextBossDef;
+    return true;
   }
 
   function applyStatus(target, statusId, duration, { justApplied = false } = {}) {
@@ -402,28 +409,28 @@ export function createBattleEngine({
       actionValue: calcBaseAv(mainDef.spd, avBase),
     };
     s.boss = {
-      id: bossDef.id,
+      id: activeBossDef.id,
       side: "boss",
-      name: bossDef.name,
-      element: bossDef.element,
-      color: bossDef.color,
-      hp: bossDef.maxHp,
-      maxHp: bossDef.maxHp,
+      name: activeBossDef.name,
+      element: activeBossDef.element,
+      color: activeBossDef.color,
+      hp: activeBossDef.maxHp,
+      maxHp: activeBossDef.maxHp,
       shield: 0,
-      atk: bossDef.atk,
-      def: bossDef.def,
-      baseSpd: bossDef.spd,
-      toughness: bossDef.maxToughness,
-      maxToughness: bossDef.maxToughness,
-      breakMult: bossDef.breakMult ?? CONFIG.breakSystem.brokenDmgMult,
-      recoverToughness: bossDef.recoverToughness ?? bossDef.maxToughness,
-      weaknesses: Array.isArray(bossDef.weaknesses) ? [...bossDef.weaknesses] : [],
-      pattern: Array.isArray(bossDef.pattern) ? [...bossDef.pattern] : [],
+      atk: activeBossDef.atk,
+      def: activeBossDef.def,
+      baseSpd: activeBossDef.spd,
+      toughness: activeBossDef.maxToughness,
+      maxToughness: activeBossDef.maxToughness,
+      breakMult: activeBossDef.breakMult ?? CONFIG.breakSystem.brokenDmgMult,
+      recoverToughness: activeBossDef.recoverToughness ?? activeBossDef.maxToughness,
+      weaknesses: Array.isArray(activeBossDef.weaknesses) ? [...activeBossDef.weaknesses] : [],
+      pattern: Array.isArray(activeBossDef.pattern) ? [...activeBossDef.pattern] : [],
       isBroken: false,
       patternIndex: 0,
       telegraph: null,
       statuses: {},
-      actionValue: calcBaseAv(bossDef.spd, avBase),
+      actionValue: calcBaseAv(activeBossDef.spd, avBase),
     };
     s.supports = supportDefs.map((sp) => ({
       ...sp,
@@ -483,6 +490,7 @@ export function createBattleEngine({
 
   return Object.freeze({
     reset,
+    setBoss,
     update,
     playerBasic: () => startMainAction(mainDef.skills.basic),
     playerSkill: () => startMainAction(mainDef.skills.skill),
