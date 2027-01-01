@@ -4,7 +4,7 @@ import { CONFIG } from "./core/config.js";
 import { installErrorOverlay, reportError } from "./core/error_overlay.js";
 import { BATTLE_EVENTS, createEventBus } from "./core/event_bus.js";
 import { createGameLoop } from "./core/game_loop.js";
-import { bindRecords, loadSave, writeSave } from "./core/save.js";
+import { bindRecords, loadSave, resetSave, writeSave } from "./core/save.js";
 import { ELEMENT_LABELS, SKILLS } from "./data/skills.js";
 import { STATUSES } from "./data/statuses.js";
 import { BOSS_UNIT, MAIN_UNIT, SUPPORT_UNITS } from "./data/units.js";
@@ -97,7 +97,17 @@ function validateDataIntegrity({ mainDef, bossDef, supportDefs }) {
   }
 }
 
-function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clearLogs }) {
+function bindBattleFxEvents({
+  bus,
+  engine,
+  actorLayer,
+  fxOverlay,
+  hud,
+  mainDef,
+  bossDef,
+  pushLog,
+  clearLogs,
+}) {
   const validEvents = new Set(Object.values(BATTLE_EVENTS || {}));
   const handlers = new Map();
 
@@ -162,6 +172,7 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
 
   handlers.set(BATTLE_EVENTS.BATTLE_RESET, () => {
     clearLogs();
+    hud.clearFloats();
     suppressBossHitUntil = 0;
     actorLayer.resetActors();
     const snap = engine.getSnapshot();
@@ -171,13 +182,46 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
     pushLog("Bắt đầu trận mới — dữ liệu sạch.");
   });
 
+  handlers.set(BATTLE_EVENTS.ACTION_HIT, (p = {}) => {
+    const isBossTarget = p.targetId === bossDef.id;
+    const side = isBossTarget ? "boss" : "main";
+    const absorbed = Number(p.absorbed) || 0;
+    const hpDamage = Number(p.hpDamage) || 0;
+    const rawDamage = Number(p.damage) || 0;
+
+    if (absorbed > 0) {
+      hud.pushFloat(side, `CHẮN ${absorbed}`, "shield");
+    }
+    if (hpDamage > 0 || absorbed === 0) {
+      const val = hpDamage > 0 ? hpDamage : rawDamage;
+      const isUlt = p.skillId === mainDef.skills.ult;
+      const isBrokenHit = isBossTarget && Boolean(engine.getSnapshot()?.boss?.isBroken);
+      const kind = isUlt ? "ult" : isBrokenHit ? "dmg-heavy" : "dmg";
+      hud.pushFloat(side, `-${val}`, kind);
+    }
+  });
+
+  handlers.set(BATTLE_EVENTS.HEAL, (p = {}) => {
+    const amount = Number(p.amount) || 0;
+    const side = p.targetId === bossDef.id ? "boss" : "main";
+    hud.pushFloat(side, amount > 0 ? `HỒI +${amount}` : "ĐẦY HP", "heal");
+  });
+
+  handlers.set(BATTLE_EVENTS.SHIELD_APPLIED, (p = {}) => {
+    const amount = Number(p.amount) || 0;
+    const side = p.targetId === bossDef.id ? "boss" : "main";
+    hud.pushFloat(side, `KHIÊN ${amount}`, "shield");
+  });
+
   handlers.set(BATTLE_EVENTS.ARMOR_BREAK, (p = {}) => {
     actorLayer.playHit("boss", { isBroken: true, isHeavy: true });
     fxOverlay.triggerBreakFlash(Boolean(p.canceledCharge));
+    hud.pushFloat("boss", p.canceledCharge ? "VỠ GIÁP! HỦY ĐÒN!" : "VỠ GIÁP!", "break");
     pushLog(`VỠ GIÁP (-${p.applied ?? 0})!${p.canceledCharge ? " (Hủy đòn NGUY!)" : ""}`);
   });
 
   handlers.set(BATTLE_EVENTS.BREAK_RECOVER, (p = {}) => {
+    hud.pushFloat("boss", `HỒI GIÁP ${p.toughness ?? ""}`.trim(), "info");
     pushLog(`Boss hồi ${p.toughness ?? "?"} giáp + gắn KHÁNG.`);
   });
 
@@ -187,6 +231,7 @@ function bindBattleFxEvents({ bus, engine, actorLayer, fxOverlay, pushLog, clear
   });
 
   handlers.set(BATTLE_EVENTS.ACTION_MISS, () => {
+    hud.pushFloat("main", "HỤT!", "miss");
     pushLog("Boss đánh hụt (MÙ)!");
   });
 
@@ -250,30 +295,37 @@ function bootStage4() {
   const trailBuffer = createTrailBuffer(W, H);
   const actorLayer = createActorLayer(trailBuffer);
   const fxOverlay = createFxOverlay(W, H);
-  const hud = createHudLayout(hudRoot, { buildTag: CONFIG.build, supports: supportDefs });
+  const hud = createHudLayout(hudRoot, {
+    buildTag: CONFIG.build,
+    supports: supportDefs,
+    elementLabels: ELEMENT_LABELS,
+    statuses: STATUSES,
+    skills: SKILLS,
+  });
 
   const { syncDelta } = bindBattleFxEvents({
     bus,
     engine,
     actorLayer,
     fxOverlay,
+    hud,
+    mainDef,
+    bossDef,
     pushLog,
     clearLogs,
   });
 
   const save = loadSave();
   bindRecords(bus, BATTLE_EVENTS, save, pushLog);
-  createAudio(bus, BATTLE_EVENTS, () => save.sound);
+  const audio = createAudio(bus, BATTLE_EVENTS, () => save.sound);
   const { soundBtn } = hud.elements;
   const showSound = () => {
     soundBtn.textContent = save.sound ? "ÂM BẬT" : "ÂM TẮT";
   };
-  soundBtn.addEventListener("click", () => {
-    save.sound = !save.sound;
-    writeSave(save);
-    showSound();
-  });
   showSound();
+
+  const recordsLine = () =>
+    `Thành tích: thắng ${save.wins}, thua ${save.losses}, nhanh nhất ${save.bestTurns || "-"} lượt.`;
 
   let lastObservedSnapKey = "";
   function observeSnapshotFx(snap) {
@@ -288,13 +340,51 @@ function bootStage4() {
   let fps = 0;
 
   bindInputHandlers(hud.elements, {
-    onBasic: () => engine.playerBasic(),
-    onSkill: () => engine.playerSkill(),
-    onUlt: () => engine.queueUlt(),
-    onSupport: (id) => engine.queueSupport(id),
+    onBasic: () => {
+      audio.playTap("basic");
+      engine.playerBasic();
+    },
+    onSkill: () => {
+      audio.playTap("skill");
+      engine.playerSkill();
+    },
+    onUlt: () => {
+      audio.playTap("ult");
+      engine.queueUlt();
+    },
+    onSupport: (id) => {
+      audio.playTap("skill");
+      engine.queueSupport(id);
+    },
     onReset: () => {
-      if (hud.armResetConfirm()) engine.reset();
-      hud.render(engine.getSnapshot(), { fps, logs });
+      audio.playTap("ui");
+      if (hud.armResetConfirm()) {
+        hud.clearFloats();
+        engine.reset();
+      }
+      hud.render(engine.getSnapshot(), { fps, logs, records: save });
+    },
+    onReplay: () => {
+      audio.playTap("ui");
+      hud.clearFloats();
+      engine.reset();
+      hud.render(engine.getSnapshot(), { fps, logs, records: save });
+    },
+    onToggleSound: () => {
+      save.sound = !save.sound;
+      writeSave(save);
+      showSound();
+      if (save.sound) audio.playTap("ui");
+    },
+    onResetSave: () => {
+      if (hud.armResetSaveConfirm()) {
+        Object.assign(save, resetSave());
+        showSound();
+        clearLogs();
+        pushLog("Đã xóa toàn bộ dữ liệu lưu.");
+        pushLog(recordsLine());
+        hud.render(engine.getSnapshot(), { fps, logs, records: save });
+      }
     },
     onToggleLog: () => hud.toggleLog(),
     onCloseLog: () => hud.setLogOpen(false),
@@ -312,7 +402,7 @@ function bootStage4() {
     fxOverlay.render(ctx);
     ctx.restore();
 
-    hud.render(snap, { fps, logs });
+    hud.render(snap, { fps, logs, records: save });
   }
 
   const loop = createGameLoop({
