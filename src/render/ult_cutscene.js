@@ -5,6 +5,7 @@ import { createKyogreUlt } from "./ult/kyogre.js";
 import { createGiratinaUlt } from "./ult/giratina.js";
 import { createRayquazaUlt } from "./ult/rayquaza.js";
 import { createGroudonUlt } from "./ult/groudon.js";
+import { HIT_STOP, visualTime, drawImpact } from "./ult/impact_core.js";
 
 
 
@@ -195,8 +196,8 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     (e) => {
       if (time < 0 || e?.target?.tagName !== "CANVAS") return;
       if (time < (theme.skipAfter ?? 0.5)) return;
-      const nextTime = getHandler().getSkipTarget(theme, time);
-      if (nextTime !== null) time = nextTime;
+      const nextTime = getHandler().getSkipTarget(theme, visualTime(time, theme.hitTime));
+      if (nextTime !== null) time = nextTime > theme.hitTime ? nextTime + HIT_STOP : nextTime;
     },
     { passive: true }
   );
@@ -209,7 +210,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
 
   function getActorMask() {
     if (time < 0) return { hideMain: false, hideBoss: false };
-    return getHandler().getActorMask(theme, time);
+    return getHandler().getActorMask(theme, visualTime(time, theme.hitTime));
   }
 
   function start(override = null) {
@@ -247,7 +248,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
       hitFired = true;
       if (typeof onImpact === "function") onImpact();
     }
-    if (time >= theme.duration) {
+    if (time >= theme.duration + HIT_STOP) {
       time = -1;
       hitFired = false;
     }
@@ -257,8 +258,10 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     if (time < 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    getHandler().render(ctx, theme, { time, damage, bossVisual });
-    helpers.drawSkipHint(ctx, theme, time);
+    const shown = visualTime(time, theme.hitTime);
+    getHandler().render(ctx, theme, { time: shown, damage, bossVisual });
+    drawImpact(helpers, ctx, theme, time - theme.hitTime, bossVisual);
+    helpers.drawSkipHint(ctx, theme, shown);
     ctx.restore();
   }
 
