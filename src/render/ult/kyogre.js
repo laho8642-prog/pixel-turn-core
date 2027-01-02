@@ -385,7 +385,7 @@ export function createKyogreUlt(h) {
     const t = h.getTarget();
     const groundY = getBossFeetY();
     const waterY = 128 * unit;
-    const pauseEnd = 0.36;
+    const pauseEnd = 0.62;
 
     drawStormSky(ctx, theme, time, waterY, 0.72, 0);
     drawRain(ctx, theme, time, height, 0.58);
@@ -436,9 +436,9 @@ export function createKyogreUlt(h) {
     const groundY = getBossFeetY();
     const impactY = groundY - 4 * unit;
 
-    if (p < 0.065) {
-      h.fill(ctx, p < 0.032 ? theme.flashHit : theme.flashMid, 0.94);
-      h.flare(ctx, t.x, impactY, Math.max(width, height), Math.max(width, height) * 0.24, 14 * unit, p < 0.032 ? theme.stroke : theme.accent);
+    if (p < 0.042) {
+      h.fill(ctx, p < 0.021 ? theme.flashHit : theme.flashMid, 0.94);
+      h.flare(ctx, t.x, impactY, Math.max(width, height), Math.max(width, height) * 0.24, 14 * unit, p < 0.021 ? theme.stroke : theme.accent);
       return;
     }
 
@@ -518,7 +518,7 @@ export function createKyogreUlt(h) {
       const wipeMid = lerp(pt.wipeStart, pt.wipeEnd, 0.45);
       return {
         hideMain: true,
-        hideBoss: time >= wipeMid && time < time < theme.hitTime,
+        hideBoss: time >= wipeMid && time < theme.hitTime,
       };
     },
     getSkipTarget(theme, time) {
