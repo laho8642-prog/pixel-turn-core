@@ -53,6 +53,184 @@ function buildPlateRows(width, height, unit) {
   };
 }
 
+function buildCavernArena(width, height) {
+  const fy = height * 0.65;
+  const cx = width * 0.48;
+  return {
+    floorY: fy,
+    wallCracks: [
+      [
+        { x: width * 0.08, y: height * 0.14 },
+        { x: width * 0.19, y: height * 0.21 },
+        { x: width * 0.24, y: height * 0.34 },
+        { x: width * 0.32, y: height * 0.4 },
+      ],
+      [
+        { x: width * 0.68, y: height * 0.08 },
+        { x: width * 0.74, y: height * 0.22 },
+        { x: width * 0.65, y: height * 0.31 },
+        { x: width * 0.71, y: height * 0.44 },
+      ],
+      [
+        { x: width * 0.82, y: height * 0.16 },
+        { x: width * 0.91, y: height * 0.28 },
+        { x: width * 0.87, y: height * 0.42 },
+      ],
+      [
+        { x: width * 0.32, y: height * 0.06 },
+        { x: width * 0.37, y: height * 0.16 },
+        { x: width * 0.44, y: height * 0.22 },
+      ],
+      [
+        { x: width * 0.55, y: height * 0.11 },
+        { x: width * 0.51, y: height * 0.23 },
+        { x: width * 0.59, y: height * 0.32 },
+      ],
+    ],
+    bgRidge: [
+      { x: -30, y: fy + 24 },
+      { x: -20, y: height * 0.44 },
+      { x: width * 0.12, y: height * 0.36 },
+      { x: width * 0.24, y: height * 0.51 },
+      { x: width * 0.34, y: height * 0.56 },
+      { x: width * 0.43, y: height * 0.61 },
+      { x: width * 0.56, y: height * 0.59 },
+      { x: width * 0.66, y: height * 0.48 },
+      { x: width * 0.76, y: height * 0.42 },
+      { x: width * 0.88, y: height * 0.34 },
+      { x: width + 30, y: height * 0.46 },
+      { x: width + 30, y: fy + 24 },
+    ],
+    midLeft: [
+      { x: -36, y: -32 },
+      { x: width * 0.22, y: -32 },
+      { x: width * 0.14, y: height * 0.21 },
+      { x: width * 0.21, y: height * 0.45 },
+      { x: width * 0.14, y: height * 0.69 },
+      { x: -36, y: height * 0.76 },
+    ],
+    midLeftRim: [
+      { x: width * 0.22, y: -10 },
+      { x: width * 0.14, y: height * 0.21 },
+      { x: width * 0.21, y: height * 0.45 },
+      { x: width * 0.14, y: height * 0.69 },
+    ],
+    midRight: [
+      { x: width + 36, y: -32 },
+      { x: width * 0.79, y: -32 },
+      { x: width * 0.85, y: height * 0.19 },
+      { x: width * 0.78, y: height * 0.41 },
+      { x: width * 0.84, y: height * 0.67 },
+      { x: width + 36, y: height * 0.76 },
+    ],
+    midRightRim: [
+      { x: width * 0.79, y: -10 },
+      { x: width * 0.85, y: height * 0.19 },
+      { x: width * 0.78, y: height * 0.41 },
+      { x: width * 0.84, y: height * 0.67 },
+    ],
+    floorCracks: [
+      [
+        { x: cx - width * 0.03, y: height * 0.78 },
+        { x: width * 0.34, y: height * 0.82 },
+        { x: width * 0.21, y: height * 0.9 },
+        { x: width * 0.08, y: height * 0.98 },
+      ],
+      [
+        { x: cx - width * 0.06, y: height * 0.73 },
+        { x: width * 0.28, y: height * 0.74 },
+        { x: width * 0.11, y: height * 0.71 },
+      ],
+      [
+        { x: cx - width * 0.01, y: height * 0.82 },
+        { x: width * 0.41, y: height * 0.9 },
+        { x: width * 0.35, y: height + 16 },
+      ],
+      [
+        { x: cx + width * 0.04, y: height * 0.82 },
+        { x: width * 0.56, y: height * 0.89 },
+        { x: width * 0.64, y: height + 16 },
+      ],
+      [
+        { x: cx + width * 0.07, y: height * 0.76 },
+        { x: width * 0.63, y: height * 0.79 },
+        { x: width * 0.78, y: height * 0.87 },
+        { x: width * 0.93, y: height * 0.96 },
+      ],
+      [
+        { x: cx + width * 0.08, y: height * 0.71 },
+        { x: width * 0.69, y: height * 0.7 },
+        { x: width * 0.87, y: height * 0.68 },
+      ],
+    ],
+    fgLeft: [
+      { x: -38, y: height + 34 },
+      { x: -38, y: height * 0.44 },
+      { x: width * 0.09, y: height * 0.48 },
+      { x: width * 0.16, y: height * 0.63 },
+      { x: width * 0.21, y: height * 0.77 },
+      { x: width * 0.28, y: height + 34 },
+    ],
+    fgLeftLit: [
+      { x: width * 0.09, y: height * 0.48 },
+      { x: width * 0.16, y: height * 0.63 },
+      { x: width * 0.21, y: height * 0.77 },
+      { x: width * 0.28, y: height + 34 },
+      { x: width * 0.2, y: height + 34 },
+      { x: width * 0.14, y: height * 0.75 },
+      { x: width * 0.06, y: height * 0.57 },
+    ],
+    fgLeftRim: [
+      { x: width * 0.09, y: height * 0.48 },
+      { x: width * 0.16, y: height * 0.63 },
+      { x: width * 0.21, y: height * 0.77 },
+      { x: width * 0.27, y: height * 0.96 },
+    ],
+    fgRight: [
+      { x: width + 38, y: height + 34 },
+      { x: width * 0.72, y: height + 34 },
+      { x: width * 0.75, y: height * 0.77 },
+      { x: width * 0.82, y: height * 0.54 },
+      { x: width * 0.89, y: height * 0.42 },
+      { x: width * 0.94, y: height * 0.29 },
+      { x: width + 38, y: height * 0.37 },
+    ],
+    fgRightLit: [
+      { x: width * 0.72, y: height + 34 },
+      { x: width * 0.75, y: height * 0.77 },
+      { x: width * 0.82, y: height * 0.54 },
+      { x: width * 0.89, y: height * 0.42 },
+      { x: width * 0.94, y: height * 0.29 },
+      { x: width * 0.92, y: height * 0.54 },
+      { x: width * 0.83, y: height * 0.77 },
+      { x: width * 0.79, y: height + 34 },
+    ],
+    fgRightRim: [
+      { x: width * 0.94, y: height * 0.29 },
+      { x: width * 0.89, y: height * 0.42 },
+      { x: width * 0.82, y: height * 0.54 },
+      { x: width * 0.75, y: height * 0.77 },
+      { x: width * 0.72, y: height * 0.98 },
+    ],
+    fgBottomLip: [
+      { x: -32, y: height + 32 },
+      { x: -24, y: height * 0.86 },
+      { x: width * 0.14, y: height * 0.92 },
+      { x: width * 0.31, y: height * 0.89 },
+      { x: width * 0.49, y: height * 0.95 },
+      { x: width * 0.67, y: height * 0.9 },
+      { x: width * 0.85, y: height * 0.93 },
+      { x: width + 32, y: height * 0.84 },
+      { x: width + 32, y: height + 32 },
+    ],
+    heatBands: [
+      { y: height * 0.7, h: height * 0.04, a: 0.14 },
+      { y: height * 0.79, h: height * 0.05, a: 0.18 },
+      { y: height * 0.87, h: height * 0.04, a: 0.15 },
+    ],
+  };
+}
+
 function buildCanyonPillars(width, height, unit) {
   return [
     { x: width * 0.08, w: 34 * unit, h: height * 0.92, col: "#3d1208" },
@@ -267,6 +445,7 @@ function strokePolyline(ctx, pts, ratio = 1, ox = 0, oy = 0) {
 export function createGroudonUlt(h) {
   const { width, height, unit } = h;
   const plates = buildPlateRows(width, height, unit);
+  const cavern = buildCavernArena(width, height);
   const pillars = buildCanyonPillars(width, height, unit);
   const chunks = buildFloatingChunks(width, height, unit, 14);
   const stars = buildStars(width, height, 46);
@@ -320,39 +499,77 @@ export function createGroudonUlt(h) {
     ctx.restore();
   }
 
-  function drawSweepArc(ctx, cx, cy, x1, y1, cx1, cy1, x2, y2, thickness, alpha) {
-    if (alpha <= 0.01) return;
+  // Smooth fiery energy sphere with soft radial bloom, spinning corona & tilted orbital ring
+  function drawPlasmaOrb(ctx, x, y, r, time, intensity = 1) {
+    if (r <= 1) return;
+    const pulse = 0.92 + 0.08 * Math.sin(time * 24 + x * 0.05);
+    const outerR = Math.max(2, r * 2.35 * pulse);
+
     ctx.save();
-    ctx.lineCap = "round";
-    ctx.strokeStyle = hexToRgba("#ea580c", alpha * 0.48);
-    ctx.lineWidth = thickness * 2.1;
+    const grad = ctx.createRadialGradient(x, y, r * 0.15, x, y, outerR);
+    grad.addColorStop(0, hexToRgba("#fefce8", clamp01(intensity)));
+    grad.addColorStop(0.28, hexToRgba("#fde047", clamp01(0.96 * intensity)));
+    grad.addColorStop(0.52, hexToRgba("#f97316", clamp01(0.72 * intensity)));
+    grad.addColorStop(0.76, hexToRgba("#dc2626", clamp01(0.32 * intensity)));
+    grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(cx + x1, cy + y1);
-    ctx.quadraticCurveTo(cx + cx1, cy + cy1, cx + x2, cy + y2);
+    ctx.arc(x, y, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged rotating magma corona spikes hugging the core
+    ctx.fillStyle = hexToRgba("#fef08a", clamp01(0.66 * intensity));
+    const spikeCount = 6;
+    for (let i = 0; i < spikeCount; i += 1) {
+      const a = time * (x % 2 === 0 ? 3.2 : -2.8) + (i / spikeCount) * Math.PI * 2;
+      const tipR = r * (1.26 + 0.22 * Math.sin(time * 19 + i * 2.1));
+      const baseOff = 0.28;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * tipR, y + Math.sin(a) * tipR);
+      ctx.lineTo(x + Math.cos(a - baseOff) * r * 0.72, y + Math.sin(a - baseOff) * r * 0.72);
+      ctx.lineTo(x + Math.cos(a + baseOff) * r * 0.72, y + Math.sin(a + baseOff) * r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Tilted fiery orbital ring wrapping the core
+    ctx.strokeStyle = hexToRgba("#fef08a", clamp01(0.72 * intensity));
+    ctx.lineWidth = Math.max(1.2, 2 * unit);
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(1, r * 1.48), Math.max(0.5, r * 0.44), Math.sin(time * 2 + x) * 0.28 - 0.35, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = hexToRgba("#fde047", alpha * 0.92);
-    ctx.lineWidth = thickness * 1.1;
-    ctx.beginPath();
-    ctx.moveTo(cx + x1, cy + y1);
-    ctx.quadraticCurveTo(cx + cx1, cy + cy1, cx + x2, cy + y2);
-    ctx.stroke();
-
-    ctx.strokeStyle = hexToRgba("#fefce8", alpha * 0.96);
-    ctx.lineWidth = thickness * 0.42;
-    ctx.beginPath();
-    ctx.moveTo(cx + x1, cy + y1);
-    ctx.quadraticCurveTo(cx + cx1, cy + cy1, cx + x2, cy + y2);
-    ctx.stroke();
+    // Crisp hot center
+    h.circle(ctx, x, y, r * 0.82, hexToRgba("#fef08a", clamp01(0.95 * intensity)));
+    h.circle(ctx, x, y, r * 0.58, "#fefce8");
     ctx.restore();
   }
 
-  function drawPlasmaOrb(ctx, x, y, r, pulse) {
-    if (r <= 1) return;
-    h.circle(ctx, x, y, r * 1.62, hexToRgba("#dc2626", 0.34 * pulse));
-    h.circle(ctx, x, y, r * 1.28, hexToRgba("#f97316", 0.62 * pulse));
-    h.circle(ctx, x, y, r, "#fde047");
-    h.circle(ctx, x, y, r * 0.68, "#fefce8");
+  function drawEnergyTendril(ctx, x0, y0, cx1, cy1, x1, y1, lw, alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = hexToRgba("#f97316", alpha * 0.5);
+    ctx.lineWidth = lw * 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx1, cy1, x1, y1);
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba("#fde047", alpha * 0.9);
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx1, cy1, x1, y1);
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba("#fefce8", alpha);
+    ctx.lineWidth = lw * 0.42;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx1, cy1, x1, y1);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawPrecipiceBlade(ctx, blade, ox, oy, withRim = true) {
@@ -445,7 +662,7 @@ export function createGroudonUlt(h) {
     tracePoly(ctx, plates.backRight, split, split * 0.22);
     ctx.stroke();
 
-    // Two crisp vertical golden-white fissure light beams (reference frame 2)
+    // Two crisp vertical golden-white fissure light beams
     if (p > 0.32 && p < 0.78) {
       const bp = (p - 0.32) / 0.46;
       const ba = Math.sin(clamp01(bp) * Math.PI);
@@ -502,6 +719,8 @@ export function createGroudonUlt(h) {
     // Glowing lava seam veins racing along foreground plate edges
     const crackK = clamp01((p - 0.18) / 0.42);
     if (crackK > 0.01) {
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
       ctx.strokeStyle = hexToRgba("#ef4444", 0.85 * crackK);
       ctx.lineWidth = 4.5 * unit;
       strokePolyline(ctx, plates.seamLeft, crackK, -fSplit, fSplit * 0.18);
@@ -527,91 +746,230 @@ export function createGroudonUlt(h) {
     ctx.restore();
   }
 
+  // Rebuilt deep volcanic cavern with perspective magma ground, rim-lit cliffs & asymmetric twin orbs
   function beat2TwinOrbs(ctx, theme, time, rawP) {
     const p = clamp01(rawP);
-    const slam = clamp01((p - 0.66) / 0.34);
-    const cx = width * 0.5;
-    const cy = height * 0.54;
-    const pulse = 0.88 + 0.12 * Math.sin(time * 28);
+    const charge = ease(clamp01((p - 0.1) / 0.54));
+    const slam = clamp01((p - 0.72) / 0.28);
+    const camPush = ease(p);
+    const cx = width * 0.48;
+    const fy = cavern.floorY;
+    const lightPower = clamp01(0.28 + charge * 0.65 + slam * 0.28);
 
-    const sx = (rand(Math.floor(time * 48)) - 0.5) * (2.5 + slam * 8) * unit;
-    const sy = (rand(Math.floor(time * 48) + 9) - 0.5) * (2.0 + slam * 6) * unit;
+    const shakeAmp = (1.6 + charge * 2.2 + slam * 7.8) * unit;
+    const sx = (rand(Math.floor(time * 48)) - 0.5) * shakeAmp;
+    const sy = (rand(Math.floor(time * 48) + 9) - 0.5) * shakeAmp * 0.72;
 
     ctx.save();
     ctx.translate(sx, sy);
 
-    // Blazing volcanic amber-orange furnace backdrop
-    const bg = ctx.createRadialGradient(cx, height * 0.62, 10 * unit, cx, height * 0.5, width * 0.68);
-    bg.addColorStop(0, "#fde047");
-    bg.addColorStop(0.28, "#f97316");
-    bg.addColorStop(0.68, "#7c2d12");
-    bg.addColorStop(1, "#2a0804");
-    ctx.fillStyle = bg;
-    ctx.fillRect(-28, -28, width + 56, height + 56);
+    // 1. Dark obsidian cavern wall backdrop (high contrast against glowing magma & orbs)
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, fy + 24);
+    wallGrad.addColorStop(0, "#0b0506");
+    wallGrad.addColorStop(0.55, "#230e0c");
+    wallGrad.addColorStop(1, "#4d1a10");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(-32, -32, width + 64, fy + 58);
 
-    // Dark side canyon silhouette framing center focus
-    ctx.fillStyle = "rgba(38, 10, 6, 0.72)";
-    ctx.fillRect(-24, -24, width * 0.14, height + 48);
-    ctx.fillRect(width * 0.86, -24, width * 0.14 + 24, height + 48);
+    // Central crater heat backlight glowing strictly behind Groudon & canyon notch
+    const riftGrad = ctx.createRadialGradient(
+      cx,
+      fy + 4 * unit,
+      8 * unit,
+      cx,
+      height * 0.56,
+      width * (0.36 + lightPower * 0.18)
+    );
+    riftGrad.addColorStop(0, hexToRgba("#fef08a", 0.34 * lightPower));
+    riftGrad.addColorStop(0.35, hexToRgba("#f97316", 0.42 * lightPower));
+    riftGrad.addColorStop(0.7, hexToRgba("#9a3412", 0.26 * lightPower));
+    riftGrad.addColorStop(1, "rgba(11, 5, 6, 0)");
+    ctx.fillStyle = riftGrad;
+    ctx.fillRect(-32, -32, width + 64, height + 64);
 
-    // Groudon front sprite commanding center (no heavy pixel-breaking zoom)
-    const gScale = lerp(136, 152, ease(clamp01(p * 1.1))) * unit;
-    const gY = lerp(height * 0.88, height * 0.96, easeIn(slam));
-    h.drawUnit(ctx, theme, cx, gY, gScale, {
+    // Subtle dark fracture lines carved across the upper cavern wall
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (let i = 0; i < cavern.wallCracks.length; i += 1) {
+      ctx.strokeStyle = "rgba(8, 3, 4, 0.78)";
+      ctx.lineWidth = 2.8 * unit;
+      strokePolyline(ctx, cavern.wallCracks[i], 1);
+      if (lightPower > 0.4) {
+        ctx.strokeStyle = hexToRgba("#f97316", (lightPower - 0.36) * 0.22);
+        ctx.lineWidth = 1.0 * unit;
+        strokePolyline(ctx, cavern.wallCracks[i], 1);
+      }
+    }
+
+    // 2. Distant volcanic ridge silhouette behind Groudon
+    tracePoly(ctx, cavern.bgRidge, 0, lerp(10 * unit, -4 * unit, camPush));
+    ctx.fillStyle = "#19090a";
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba("#fb923c", 0.16 + lightPower * 0.32);
+    ctx.lineWidth = 1.4 * unit;
+    ctx.stroke();
+
+    // 3. Perspective scorched ground floor + molten lava fissure network
+    const floorGrad = ctx.createLinearGradient(0, fy, 0, height + 24);
+    floorGrad.addColorStop(0, "#3b1810");
+    floorGrad.addColorStop(0.38, "#260f0b");
+    floorGrad.addColorStop(1, "#120606");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(-32, fy, width + 64, height - fy + 48);
+
+    // Soft glowing horizon heat seam separating floor from canyon wall
+    const seamGlow = ctx.createLinearGradient(0, fy - 8 * unit, 0, fy + 22 * unit);
+    seamGlow.addColorStop(0, "rgba(249, 115, 22, 0)");
+    seamGlow.addColorStop(0.45, hexToRgba("#ea580c", 0.28 + lightPower * 0.34));
+    seamGlow.addColorStop(1, "rgba(234, 88, 12, 0)");
+    ctx.fillStyle = seamGlow;
+    ctx.fillRect(-32, fy - 8 * unit, width + 64, 30 * unit);
+
+    // Perspective glowing magma cracks radiating beneath Groudon
+    const crackGrow = ease(clamp01(p * 1.45));
+    for (let i = 0; i < cavern.floorCracks.length; i += 1) {
+      const cr = cavern.floorCracks[i];
+      ctx.strokeStyle = hexToRgba("#dc2626", 0.65 * lightPower);
+      ctx.lineWidth = 5.4 * unit;
+      strokePolyline(ctx, cr, crackGrow);
+      ctx.strokeStyle = hexToRgba("#f97316", 0.85 * lightPower);
+      ctx.lineWidth = 2.8 * unit;
+      strokePolyline(ctx, cr, crackGrow);
+      ctx.strokeStyle = hexToRgba("#fef08a", 0.9 * lightPower);
+      ctx.lineWidth = 1.15 * unit;
+      strokePolyline(ctx, cr, crackGrow);
+    }
+
+    // Subtle shifting horizontal heat-haze bands hovering over the cracked floor
+    for (let i = 0; i < cavern.heatBands.length; i += 1) {
+      const hb = cavern.heatBands[i];
+      const wobble = Math.sin(time * 9 + i * 2.1) * 4 * unit;
+      ctx.fillStyle = hexToRgba("#fb923c", hb.a * lightPower * 0.35);
+      ctx.fillRect(-20, hb.y + wobble, width + 40, hb.h);
+    }
+
+    // 4. Midground jagged canyon walls (parallax drifting gently outward)
+    const midShift = camPush * 11 * unit;
+    tracePoly(ctx, cavern.midLeft, -midShift, 0);
+    ctx.fillStyle = "#160808";
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba("#fb923c", 0.25 + lightPower * 0.58);
+    ctx.lineWidth = 2.1 * unit;
+    strokePolyline(ctx, cavern.midLeftRim, 1, -midShift, 0);
+
+    tracePoly(ctx, cavern.midRight, midShift, 0);
+    ctx.fillStyle = "#160808";
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba("#fb923c", 0.25 + lightPower * 0.58);
+    ctx.lineWidth = 2.1 * unit;
+    strokePolyline(ctx, cavern.midRightRim, 1, midShift, 0);
+
+    // 5. Perspective ground shockwave ring & grounded contact shadow beneath Groudon
+    const groundY = height * 0.855;
+    const ringR = Math.max(12, lerp(68, 134, charge) * unit + slam * 26 * unit);
+    ctx.strokeStyle = hexToRgba("#f97316", 0.26 + lightPower * 0.42);
+    ctx.lineWidth = 4.2 * unit;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY, ringR, ringR * 0.22, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = hexToRgba("#fef08a", 0.3 + lightPower * 0.52);
+    ctx.lineWidth = 1.6 * unit;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY, ringR * 0.84, ringR * 0.18, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Soft dark shadow + fiery rim right under Groudon's claws & tail
+    ctx.fillStyle = "rgba(8, 3, 3, 0.72)";
+    ctx.beginPath();
+    ctx.ellipse(cx - 4 * unit, groundY + 4 * unit, 64 * unit, 13 * unit, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6. Grounded Groudon front sprite (subtle forward scale push + heavy slam dip)
+    const gScale = lerp(136, 158, camPush) * unit;
+    const gBottom = lerp(height * 0.885, height * 0.935, easeIn(slam));
+    h.drawUnit(ctx, theme, cx, gBottom, gScale, {
       spriteUrl: theme.sprite,
-      maxW: width * 0.6,
+      maxW: width * 0.58,
       anchor: "bottom",
       flipX: false,
-      mode: p < 0.08 ? "flash" : "normal",
+      mode: p < 0.07 ? "flash" : "normal",
     });
 
-    // Opening crimson horizontal lens-flare slash
-    if (p < 0.24) {
-      const fp = 1 - p / 0.24;
-      h.flare(ctx, cx, height * 0.44, width * 0.78, 14 * unit * fp, 3.2 * unit, "#ef4444");
-      h.flare(ctx, cx, height * 0.44, width * 0.54, 6 * unit * fp, 1.5 * unit, "#fefce8");
+    // Sub-beat 2a: Sharp crimson-gold horizontal eye flare slicing the dark cavern
+    if (p < 0.3) {
+      const fp = 1 - p / 0.3;
+      const eyeX = cx - 24 * unit;
+      const eyeY = gBottom - gScale * 0.69;
+      h.flare(ctx, eyeX, eyeY, width * 0.82, 13 * unit * fp, 3.0 * unit, "#ef4444");
+      h.flare(ctx, eyeX, eyeY, width * 0.58, 5.5 * unit * fp, 1.5 * unit, "#fef08a");
+      h.circle(ctx, eyeX, eyeY, Math.max(1.5, 6 * fp * unit), "#fefce8");
     }
 
-    // Sweeping jagged golden arcs arching outward over Groudon
-    if (p > 0.1 && p < 0.88) {
-      const ap = clamp01((p - 0.1) / 0.56);
-      const aa = Math.sin(clamp01((p - 0.1) / 0.78) * Math.PI);
-      const thick = lerp(5.5, 9.5, ap) * unit * aa;
-      drawSweepArc(ctx, cx, cy, -86 * unit, 28 * unit, -125 * unit, -84 * unit, -18 * unit, -108 * unit, thick, aa);
-      drawSweepArc(ctx, cx, cy, 86 * unit, 28 * unit, 132 * unit, -92 * unit, 18 * unit, -112 * unit, thick, aa);
-      drawSweepArc(ctx, cx, cy, -74 * unit, 10 * unit, -46 * unit, -92 * unit, 96 * unit, -58 * unit, thick * 0.7, aa * 0.85);
-    }
-
-    // Twin blazing solar-gold plasma orbs surging then slamming downward
-    const orbStart = clamp01((p - 0.08) / 0.3);
+    // 7. Asymmetric blazing twin orbs + ground-fed magma tendrils (replaces floating cage arcs)
     const orbDrop = easeIn(slam) * 44 * unit;
-    const orbXOff = lerp(74 * unit, 92 * unit, ease(orbStart)) - easeIn(slam) * 24 * unit;
-    const orbY = lerp(height * 0.58, height * 0.66, orbStart) + orbDrop;
-    const orbR = lerp(8, 28, ease(orbStart)) * (1 + slam * 0.22) * unit;
+    const leftX = cx - Math.min(82 * unit, width * 0.175) + easeIn(slam) * 14 * unit;
+    const leftY = height * 0.59 + orbDrop;
+    const rightX = cx + Math.min(72 * unit, width * 0.155) - easeIn(slam) * 12 * unit;
+    const rightY = height * 0.69 + orbDrop * 0.85;
 
-    drawPlasmaOrb(ctx, cx - orbXOff, orbY, orbR, pulse);
-    drawPlasmaOrb(ctx, cx + orbXOff, orbY + 8 * unit, orbR * 0.94, pulse);
+    const baseOrbR = lerp(7.5, 25, ease(clamp01((p - 0.06) / 0.48))) * (1 + slam * 0.24) * unit;
+    const orbAlpha = clamp01(0.45 + p * 1.4);
 
-    // Foreground basalt jaws rising sharply on slam
-    if (slam > 0.04) {
-      const jawLift = lerp(38 * unit, 0, ease(slam));
-      ctx.fillStyle = "#160a0d";
-      tracePoly(ctx, plates.frontLeft, 0, jawLift);
-      ctx.fill();
-      tracePoly(ctx, plates.frontRight, 0, jawLift);
-      ctx.fill();
-
-      h.flare(ctx, cx, height * 0.88, width * 0.55 * slam, 28 * unit * slam, 5 * unit, "#fefce8");
+    if (p > 0.12 && p < 0.96) {
+      const tAlpha = Math.sin(clamp01((p - 0.12) / 0.84) * Math.PI) * 0.88;
+      // Tendrils pulling molten force straight up from the cracked floor into each orb
+      drawEnergyTendril(ctx, width * 0.24, height * 0.87, leftX - 42 * unit, height * 0.72, leftX, leftY, 3.2 * unit, tAlpha);
+      drawEnergyTendril(ctx, cx, height * 0.88, leftX + 20 * unit, height * 0.78, leftX, leftY, 2.4 * unit, tAlpha * 0.85);
+      drawEnergyTendril(ctx, width * 0.67, height * 0.9, rightX + 38 * unit, height * 0.76, rightX, rightY, 3.4 * unit, tAlpha);
+      drawEnergyTendril(ctx, cx + 12 * unit, height * 0.88, rightX - 18 * unit, height * 0.82, rightX, rightY, 2.6 * unit, tAlpha * 0.9);
     }
 
-    drawEmbers(ctx, time, 0.85, 1.35);
+    drawPlasmaOrb(ctx, leftX, leftY, baseOrbR * 0.88, time, orbAlpha);
+    drawPlasmaOrb(ctx, rightX, rightY, baseOrbR * 1.12, time + 0.7, orbAlpha);
 
-    if (p < 0.26) {
-      h.drawSkillBanner(ctx, theme, 1 - ease(p / 0.26));
+    // 8. Foreground jagged basalt boulders framing both sides & catching dynamic rim light
+    const fgShift = camPush * 19 * unit;
+    const fgLift = lerp(12 * unit, -6 * unit, easeIn(slam));
+    const rimAlpha = clamp01(0.32 + lightPower * 0.68);
+
+    tracePoly(ctx, cavern.fgLeft, -fgShift, fgLift);
+    ctx.fillStyle = "#0e0505";
+    ctx.fill();
+    tracePoly(ctx, cavern.fgLeftLit, -fgShift, fgLift);
+    ctx.fillStyle = hexToRgba("#5c2414", 0.55 + lightPower * 0.35);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba("#fde047", rimAlpha * 0.78);
+    ctx.lineWidth = 2.6 * unit;
+    strokePolyline(ctx, cavern.fgLeftRim, 1, -fgShift, fgLift);
+
+    tracePoly(ctx, cavern.fgRight, fgShift, fgLift);
+    ctx.fillStyle = "#0e0505";
+    ctx.fill();
+    tracePoly(ctx, cavern.fgRightLit, fgShift, fgLift);
+    ctx.fillStyle = hexToRgba("#6c2916", 0.55 + lightPower * 0.35);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba("#fde047", rimAlpha * 0.85);
+    ctx.lineWidth = 2.8 * unit;
+    strokePolyline(ctx, cavern.fgRightRim, 1, fgShift, fgLift);
+
+    tracePoly(ctx, cavern.fgBottomLip, 0, fgLift * 0.55);
+    ctx.fillStyle = "#0c0404";
+    ctx.fill();
+
+    // Hot floor flare erupting between the foreground jaws right on slam
+    if (slam > 0.06) {
+      h.flare(ctx, cx, height * 0.9, width * 0.68 * slam, 28 * unit * slam, 5.2 * unit, "#f97316");
+      h.flare(ctx, cx, height * 0.9, width * 0.44 * slam, 14 * unit * slam, 2.8 * unit, "#fefce8");
     }
 
-    if (slam > 0.72) {
-      h.fill(ctx, "#fef3c7", ((slam - 0.72) / 0.28) * 0.75);
+    drawEmbers(ctx, time, 0.65 + lightPower * 0.35, 1.45);
+
+    if (p < 0.25) {
+      h.drawSkillBanner(ctx, theme, 1 - ease(p / 0.25));
+    }
+
+    if (slam > 0.76) {
+      h.fill(ctx, "#fef3c7", ((slam - 0.76) / 0.24) * 0.72);
     }
     ctx.restore();
   }
@@ -664,6 +1022,7 @@ export function createGroudonUlt(h) {
     // Sharp jagged cracks tearing right toward the stage Boss
     const ck = ease(clamp01(p * 1.35));
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     for (let i = 0; i < desertCracks.length; i += 1) {
       ctx.strokeStyle = "#1a0f0a";
       ctx.lineWidth = (4.2 - i * 0.8) * unit;
@@ -746,7 +1105,7 @@ export function createGroudonUlt(h) {
     // Glowing energy core rushing along the front of the surging rock wave
     const coreX = waveX + 54 * unit;
     const coreY = hy - 22 * unit;
-    drawPlasmaOrb(ctx, coreX, coreY, 13 * unit, 1);
+    drawPlasmaOrb(ctx, coreX, coreY, 12 * unit, time, 0.95);
 
     // Boss launched skyward as the crest reaches it
     const launch = clamp01((p - 0.56) / 0.44);
@@ -797,7 +1156,7 @@ export function createGroudonUlt(h) {
       fallbackColor: bossVisual.color,
     });
 
-    // Crisp white glint + orange targeting ring near blade summit (reference frame 8)
+    // Crisp white glint + orange targeting ring near blade summit
     if (p > 0.18 && p < 0.72) {
       const rp = clamp01((p - 0.18) / 0.48);
       const rx = blade.peakX + 26 * unit;
@@ -844,7 +1203,6 @@ export function createGroudonUlt(h) {
     const shake = (1 - clamp01(p * 1.4)) * 15 * unit;
     const sx = (rand(Math.floor(time * 54)) - 0.5) * shake;
     const sy = (rand(Math.floor(time * 54) + 11) - 0.5) * shake;
-    const dir = t.x >= width * 0.5 ? 1 : -1;
 
     ctx.save();
     ctx.translate(sx, sy);
@@ -859,15 +1217,6 @@ export function createGroudonUlt(h) {
     ctx.fillRect(-28, -28, width + 56, height + 56);
 
     drawStars(ctx, time, 0.82 * fade);
-
-    // Towering Groudon front silhouette standing triumphantly in the fiery dusk haze
-    h.drawUnit(ctx, theme, width * 0.5 - dir * 24 * unit, height * 0.6, lerp(118, 146, ease(clamp01(p * 1.5))) * unit, {
-      spriteUrl: theme.sprite,
-      maxW: width * 0.56,
-      flipX: h.shouldFlip(theme, dir),
-      alpha: clamp01(p * 3.5) * 0.52 * fade,
-      mode: p < 0.14 ? "flash" : "normal",
-    });
 
     ctx.globalAlpha = fade;
 
@@ -885,7 +1234,7 @@ export function createGroudonUlt(h) {
     // Stark silhouetted diagonal Precipice Blade cutting across the night sky
     drawPrecipiceBlade(ctx, blade, 0, out * 10 * unit, true);
 
-    // Drifting floating rock shards surrounding the blade summit (reference frame 9)
+    // Drifting floating rock shards surrounding the blade summit
     ctx.fillStyle = "#2b1c17";
     for (let i = 0; i < blade.floating.length; i += 1) {
       const f = blade.floating[i];
