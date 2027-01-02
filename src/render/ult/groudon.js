@@ -300,43 +300,113 @@ function buildDesertCracks(width, height) {
 }
 
 function buildRockWave(width, height, unit) {
-  const hy = height * 0.66;
+  const hy = height * 0.65;
   const bossX = width * 0.68;
-  const baseY = hy + 30 * unit;
+  const baseY = hy + 34 * unit;
+  const ventX = width * 0.25;
+  const ventY = height * 0.81;
 
+  // Shared faceted basalt crater kept across Beat 3 -> Beat 4 (Single Source of Truth)
+  const crater = {
+    x: ventX,
+    y: ventY,
+    backRim: [
+      { x: ventX - 48 * unit, y: ventY + 14 * unit },
+      { x: ventX - 31 * unit, y: ventY - 12 * unit },
+      { x: ventX - 10 * unit, y: ventY - 19 * unit },
+      { x: ventX + 12 * unit, y: ventY - 14 * unit },
+      { x: ventX + 34 * unit, y: ventY - 18 * unit },
+      { x: ventX + 52 * unit, y: ventY + 16 * unit },
+    ],
+    frontMain: [
+      { x: ventX - 66 * unit, y: height + 28 },
+      { x: ventX - 46 * unit, y: ventY + 8 * unit },
+      { x: ventX - 24 * unit, y: ventY - 8 * unit },
+      { x: ventX - 4 * unit, y: ventY + 5 * unit },
+      { x: ventX + 20 * unit, y: ventY - 9 * unit },
+      { x: ventX + 42 * unit, y: ventY + 4 * unit },
+      { x: ventX + 68 * unit, y: height + 28 },
+    ],
+    frontShade: [
+      { x: ventX - 66 * unit, y: height + 28 },
+      { x: ventX - 46 * unit, y: ventY + 8 * unit },
+      { x: ventX - 24 * unit, y: ventY - 8 * unit },
+      { x: ventX - 16 * unit, y: height + 28 },
+    ],
+    frontLit: [
+      { x: ventX + 20 * unit, y: ventY - 9 * unit },
+      { x: ventX + 42 * unit, y: ventY + 4 * unit },
+      { x: ventX + 68 * unit, y: height + 28 },
+      { x: ventX + 36 * unit, y: height + 28 },
+      { x: ventX + 12 * unit, y: ventY + 10 * unit },
+    ],
+    rimEdge: [
+      { x: ventX - 24 * unit, y: ventY - 8 * unit },
+      { x: ventX - 4 * unit, y: ventY + 5 * unit },
+      { x: ventX + 20 * unit, y: ventY - 9 * unit },
+      { x: ventX + 42 * unit, y: ventY + 4 * unit },
+    ],
+  };
+
+  // Continuous main rupture shared between Beat 3 crack-opening & Beat 4 magma-surge
   const fissurePts = [
-    { x: width * 0.08, y: hy + 9 * unit },
-    { x: width * 0.22, y: hy + 4 * unit },
-    { x: width * 0.36, y: hy + 8 * unit },
-    { x: width * 0.5, y: hy + 3 * unit },
-    { x: width * 0.61, y: hy + 6 * unit },
-    { x: width * 0.7, y: hy + 4 * unit },
+    { x: ventX + 8 * unit, y: ventY - 2 * unit },
+    { x: width * 0.31, y: height * 0.72 },
+    { x: width * 0.39, y: hy + 9 * unit },
+    { x: width * 0.51, y: hy + 5 * unit },
+    { x: bossX, y: hy + 5 * unit },
+    { x: width * 0.74, y: hy + 7 * unit },
+  ];
+
+  // Secondary Beat 3 foreground cracks anchored to the same crater & main path
+  const leadCracks = [
+    fissurePts,
+    [
+      { x: ventX - 6 * unit, y: ventY + 6 * unit },
+      { x: width * 0.38, y: height * 0.89 },
+      { x: width * 0.56, y: height * 0.94 },
+    ],
+    [
+      { x: width * 0.31, y: height * 0.72 },
+      { x: width * 0.44, y: hy + 18 * unit },
+      { x: width * 0.58, y: hy + 11 * unit },
+    ],
+  ];
+
+  const farRidge = [
+    { x: width * 0.74, y: hy + 4 },
+    { x: width * 0.79, y: hy - 14 * unit },
+    { x: width * 0.87, y: hy - 10 * unit },
+    { x: width * 0.93, y: hy - 22 * unit },
+    { x: width + 36, y: hy - 16 * unit },
+    { x: width + 36, y: hy + 4 },
   ];
 
   const branchCracks = [
     {
-      triggerP: 0.16,
+      triggerP: 0.14,
       pts: [
-        { x: width * 0.22, y: hy + 4 * unit },
-        { x: width * 0.27, y: hy + 20 * unit },
-        { x: width * 0.19, y: hy + 36 * unit },
+        { x: width * 0.31, y: height * 0.72 },
+        { x: width * 0.28, y: hy + 30 * unit },
+        { x: width * 0.2, y: hy + 48 * unit },
       ],
     },
     {
-      triggerP: 0.34,
+      triggerP: 0.32,
       pts: [
-        { x: width * 0.48, y: hy + 4 * unit },
-        { x: width * 0.56, y: hy + 22 * unit },
-        { x: width * 0.49, y: hy + 42 * unit },
+        { x: width * 0.51, y: hy + 5 * unit },
+        { x: width * 0.58, y: hy + 24 * unit },
+        { x: width * 0.51, y: hy + 46 * unit },
       ],
     },
   ];
 
+  // Asymmetric irregular basalt spires (breaks uniform shark-fin silhouette)
   const spireSpecs = [
-    { xf: 0.24, hw: 21 * unit, ph: hy * 0.25, lean: 9 * unit, startP: 0.14, riseDur: 0.18 },
-    { xf: 0.39, hw: 29 * unit, ph: hy * 0.38, lean: 15 * unit, startP: 0.27, riseDur: 0.18 },
-    { xf: 0.53, hw: 34 * unit, ph: hy * 0.49, lean: 21 * unit, startP: 0.39, riseDur: 0.17 },
-    { xf: 0.68, hw: 44 * unit, ph: hy * 0.6, lean: 28 * unit, startP: 0.52, riseDur: 0.15 },
+    { xf: 0.22, hw: 17 * unit, ph: hy * 0.22, lean: 11 * unit, startP: 0.11, riseDur: 0.17, bury: 4 * unit, lit: 0 },
+    { xf: 0.35, hw: 34 * unit, ph: hy * 0.36, lean: 9 * unit, startP: 0.23, riseDur: 0.19, bury: 10 * unit, lit: 1 },
+    { xf: 0.49, hw: 24 * unit, ph: hy * 0.44, lean: 24 * unit, startP: 0.38, riseDur: 0.16, bury: 6 * unit, lit: 0 },
+    { xf: 0.68, hw: 47 * unit, ph: hy * 0.62, lean: 29 * unit, startP: 0.51, riseDur: 0.15, bury: 12 * unit, lit: 2 },
   ];
 
   const spires = spireSpecs.map((sp) => {
@@ -345,64 +415,104 @@ function buildRockWave(width, height, unit) {
     const peakH = sp.ph;
     const lean = sp.lean;
     const tipX = x + lean;
-    const tipY = hy - peakH;
+    const tipY = hy - peakH + sp.bury * 0.25;
     return {
       x,
       hw,
       peakH,
       tipY,
-      travelY: peakH + 22 * unit,
+      bury: sp.bury,
+      travelY: peakH + 26 * unit,
       startP: sp.startP,
       riseDur: sp.riseDur,
-      hero: sp.xf >= 0.65,
+      hero: sp.lit === 2,
       main: [
-        { x: x - hw, y: baseY },
-        { x: x - hw * 0.84, y: hy - peakH * 0.34 },
-        { x: x - hw * 0.34 + lean * 0.25, y: hy - peakH * 0.72 },
+        { x: x - hw * 1.08, y: baseY },
+        { x: x - hw * 0.86, y: hy - peakH * 0.3 },
+        { x: x - hw * 0.46 + lean * 0.18, y: hy - peakH * 0.62 },
+        { x: x - hw * 0.18 + lean * 0.55, y: hy - peakH * 0.84 },
         { x: tipX, y: tipY },
-        { x: x + hw * 0.44 + lean * 0.45, y: hy - peakH * 0.56 },
-        { x: x + hw * 0.82, y: hy - peakH * 0.22 },
-        { x: x + hw, y: baseY },
+        { x: x + hw * 0.38 + lean * 0.52, y: hy - peakH * 0.58 },
+        { x: x + hw * 0.74 + lean * 0.2, y: hy - peakH * 0.28 },
+        { x: x + hw * 1.06, y: baseY },
       ],
       shade: [
-        { x: x - hw, y: baseY },
-        { x: x - hw * 0.84, y: hy - peakH * 0.34 },
-        { x: x - hw * 0.34 + lean * 0.25, y: hy - peakH * 0.72 },
+        { x: x - hw * 1.08, y: baseY },
+        { x: x - hw * 0.86, y: hy - peakH * 0.3 },
+        { x: x - hw * 0.46 + lean * 0.18, y: hy - peakH * 0.62 },
+        { x: x - hw * 0.18 + lean * 0.55, y: hy - peakH * 0.84 },
         { x: tipX, y: tipY },
-        { x: x - hw * 0.08 + lean * 0.28, y: hy - peakH * 0.38 },
-        { x: x - hw * 0.2, y: baseY },
+        { x: x - hw * 0.06 + lean * 0.24, y: hy - peakH * 0.38 },
+        { x: x - hw * 0.16, y: baseY },
       ],
       rim: [
         { x: tipX, y: tipY },
-        { x: x + hw * 0.44 + lean * 0.45, y: hy - peakH * 0.56 },
-        { x: x + hw * 0.82, y: hy - peakH * 0.22 },
-        { x: x + hw * 0.52, y: hy - peakH * 0.14 },
-        { x: x + hw * 0.2 + lean * 0.28, y: hy - peakH * 0.48 },
+        { x: x + hw * 0.38 + lean * 0.52, y: hy - peakH * 0.58 },
+        { x: x + hw * 0.74 + lean * 0.2, y: hy - peakH * 0.28 },
+        { x: x + hw * 0.46, y: hy - peakH * 0.14 },
+        { x: x + hw * 0.18 + lean * 0.26, y: hy - peakH * 0.44 },
       ],
       ridge: [
-        { x: x - hw * 0.34 + lean * 0.25, y: hy - peakH * 0.72 },
+        { x: x - hw * 0.18 + lean * 0.55, y: hy - peakH * 0.84 },
         { x: tipX, y: tipY },
-        { x: x + hw * 0.44 + lean * 0.45, y: hy - peakH * 0.56 },
+        { x: x + hw * 0.38 + lean * 0.52, y: hy - peakH * 0.58 },
       ],
     };
   });
 
+  // Ragged upturned earth lips sitting strictly over the hy+10*unit clip seam
+  const turfLips = spires.map((sp, i) => {
+    const dir = i % 2 === 0 ? 1 : -1;
+    const lipShift = sp.bury * 0.1;
+    return {
+      startP: sp.startP,
+      fill: i === 3 ? "#3f2719" : "#4b3020",
+      pts: [
+        { x: sp.x - sp.hw * 1.15, y: hy + 26 * unit },
+        { x: sp.x - sp.hw * 0.88, y: hy + 7 * unit + lipShift },
+        { x: sp.x - sp.hw * 0.42, y: hy + 1 * unit - dir * 2.5 * unit },
+        { x: sp.x + sp.hw * 0.08, y: hy + 7.5 * unit + dir * 1.5 * unit },
+        { x: sp.x + sp.hw * 0.54, y: hy + 0.5 * unit },
+        { x: sp.x + sp.hw * 0.96, y: hy + 6.5 * unit + lipShift },
+        { x: sp.x + sp.hw * 1.22, y: hy + 26 * unit },
+      ],
+      topEdge: [
+        { x: sp.x - sp.hw * 0.88, y: hy + 7 * unit + lipShift },
+        { x: sp.x - sp.hw * 0.42, y: hy + 1 * unit - dir * 2.5 * unit },
+        { x: sp.x + sp.hw * 0.08, y: hy + 7.5 * unit + dir * 1.5 * unit },
+        { x: sp.x + sp.hw * 0.54, y: hy + 0.5 * unit },
+        { x: sp.x + sp.hw * 0.96, y: hy + 6.5 * unit + lipShift },
+      ],
+    };
+  });
+
+  // Longer-lived dust collars so rock bases stay grounded through the end of Beat 4
   const dustPuffs = [];
   for (let i = 0; i < spires.length; i += 1) {
     const sp = spires[i];
     dustPuffs.push({
-      x: sp.x - sp.hw * 0.48,
-      y: hy + 8 * unit,
-      rBase: (15 + i * 3.5) * unit,
-      driftX: (-18 - i * 5) * unit,
+      x: sp.x - sp.hw * 0.58,
+      y: hy + 9 * unit,
+      rBase: (16 + (i === 3 ? 8 : i * 2.5)) * unit,
+      driftX: (-18 - i * 4) * unit,
       startP: sp.startP,
+      dur: 0.58,
     });
     dustPuffs.push({
-      x: sp.x + sp.hw * 0.46,
-      y: hy + 9 * unit,
-      rBase: (14 + i * 4) * unit,
-      driftX: (20 + i * 6) * unit,
+      x: sp.x + sp.hw * 0.52,
+      y: hy + 11 * unit,
+      rBase: (14 + (i === 3 ? 7 : i * 3)) * unit,
+      driftX: (18 + i * 5) * unit,
       startP: sp.startP,
+      dur: 0.55,
+    });
+    dustPuffs.push({
+      x: sp.x + (i % 2 === 0 ? -4 : 6) * unit,
+      y: hy + 13 * unit,
+      rBase: (13 + i * 2) * unit,
+      driftX: (i % 2 === 0 ? 10 : -12) * unit,
+      startP: sp.startP + 0.05,
+      dur: 0.62,
     });
   }
 
@@ -422,9 +532,8 @@ function buildRockWave(width, height, unit) {
     });
   }
 
-  return { hy, bossX, fissurePts, branchCracks, spires, dustPuffs, chips };
+  return { hy, bossX, crater, leadCracks, farRidge, fissurePts, branchCracks, spires, turfLips, dustPuffs, chips };
 }
-
 
 function buildEmbers(width, height, count = 26) {
   const arr = [];
@@ -1071,108 +1180,29 @@ export function createGroudonUlt(h) {
     ctx.restore();
   }
 
-  function beat3DesertCrack(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
-    const hy = height * 0.64;
-    const shake = (1 - ease(p) * 0.4) * 3.5 * unit;
-    const sx = (rand(Math.floor(time * 40)) - 0.5) * shake;
-    const sy = (rand(Math.floor(time * 40) + 5) - 0.5) * shake;
-
-    ctx.save();
-    ctx.translate(sx, sy);
-
-    // Sudden high-contrast flip: cobalt twilight sky over dusty ochre desert
+    // BẮT ĐẦU MẢNH 1 (thay thế beat3DesertCrack cũ)
+  function drawDesertScene(ctx, time, smokeAlpha, speedAlpha = 0) {
+    const { hy, farRidge, crater } = rockWave;
     const sky = ctx.createLinearGradient(0, 0, 0, hy);
     sky.addColorStop(0, "#0b1a5c");
     sky.addColorStop(0.65, "#1f429c");
     sky.addColorStop(1, "#4c6a9c");
     ctx.fillStyle = sky;
-    ctx.fillRect(-24, -24, width + 48, hy + 28);
-
-    // Dark billowing dust plume rising from crater mouth behind ground edge
-    const plumeR = lerp(42, 68, ease(p)) * unit;
-    ctx.fillStyle = "rgba(42, 34, 48, 0.62)";
-    ctx.beginPath();
-    ctx.arc(width * 0.26, hy - 8 * unit, plumeR, 0, Math.PI * 2);
-    ctx.arc(width * 0.36, hy + 4 * unit, plumeR * 0.72, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dusty brown desert plain
-    const gnd = ctx.createLinearGradient(0, hy, 0, height);
-    gnd.addColorStop(0, "#7c563a");
-    gnd.addColorStop(0.42, "#5c3f2a");
-    gnd.addColorStop(1, "#352116");
-    ctx.fillStyle = gnd;
-    ctx.fillRect(-24, hy, width + 48, height - hy + 24);
-
-    // Glowing magma fissure mouth bursting upward lower-left
-    const mx = width * 0.3;
-    const my = height * 0.82;
-    const glow = ctx.createRadialGradient(mx, my, 4 * unit, mx, my, 66 * unit);
-    glow.addColorStop(0, "#fef08a");
-    glow.addColorStop(0.32, "#f97316");
-    glow.addColorStop(0.68, "rgba(220, 38, 38, 0.48)");
-    glow.addColorStop(1, "rgba(53, 33, 22, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(mx - 70 * unit, my - 70 * unit, 140 * unit, 140 * unit);
-
-    // Sharp jagged cracks tearing right toward the stage Boss
-    const ck = ease(clamp01(p * 1.35));
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    for (let i = 0; i < desertCracks.length; i += 1) {
-      ctx.strokeStyle = "#1a0f0a";
-      ctx.lineWidth = (4.2 - i * 0.8) * unit;
-      strokePolyline(ctx, desertCracks[i], ck);
-      ctx.strokeStyle = hexToRgba("#fb923c", 0.72);
-      ctx.lineWidth = (1.6 - i * 0.3) * unit;
-      strokePolyline(ctx, desertCracks[i], ck);
-    }
-
-    // Cracked dark basalt rim lifting slightly at crater mouth
-    ctx.fillStyle = "#2b1912";
-    ctx.beginPath();
-    ctx.moveTo(mx - 42 * unit, height + 20);
-    ctx.lineTo(mx - 24 * unit, my - 8 * unit);
-    ctx.lineTo(mx + 4 * unit, my + 2 * unit);
-    ctx.lineTo(mx + 34 * unit, my - 10 * unit);
-    ctx.lineTo(mx + 56 * unit, height + 20);
-    ctx.closePath();
-    ctx.fill();
-
-    // Actual Boss standing cleanly on the desert ridge right in front of the crack
-    h.drawUnit(ctx, theme, width * 0.68, hy + 14 * unit, 52 * unit, {
-      spriteUrl: bossVisual.sprite,
-      maxW: 62 * unit,
-      anchor: "bottom",
-      fallbackColor: bossVisual.color,
-    });
-
-    ctx.restore();
-  }
-
-  function beat4RockWave(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
-    const { hy, bossX, fissurePts, branchCracks, spires, dustPuffs, chips } = rockWave;
-    const impactPulse = p >= 0.52 && p < 0.72 ? 1 - (p - 0.52) / 0.2 : 0;
-    const shakeAmp = (2.6 + p * 1.6 + impactPulse * 6.8) * unit;
-    const sx = (rand(Math.floor(time * 52)) - 0.5) * shakeAmp;
-    const sy = (rand(Math.floor(time * 52) + 3) - 0.5) * shakeAmp * 0.8;
-
-    ctx.save();
-    ctx.translate(sx, sy);
-
-    // Cobalt twilight sky matching Beat 3 for seamless spatial continuity
-    const sky = ctx.createLinearGradient(0, 0, 0, hy);
-    sky.addColorStop(0, "#0a1752");
-    sky.addColorStop(0.7, "#1e3a8a");
-    sky.addColorStop(1, "#3b5998");
-    ctx.fillStyle = sky;
     ctx.fillRect(-32, -32, width + 64, hy + 36);
 
-    h.speedLines(ctx, -0.22, hexToRgba("#e2e8f0", 0.16 + impactPulse * 0.14), 22, 980, time);
+    if (speedAlpha > 0.01) {
+      h.speedLines(ctx, -0.22, hexToRgba("#e2e8f0", speedAlpha), 22, 980, time);
+    }
+    if (smokeAlpha > 0.02) {
+      const drift = Math.sin(time * 3.2) * 5 * unit;
+      ctx.fillStyle = hexToRgba("#2a2230", smokeAlpha);
+      ctx.beginPath();
+      ctx.arc(crater.x - 10 * unit + drift, hy - 8 * unit, Math.max(1, 52 * unit), 0, Math.PI * 2);
+      ctx.arc(crater.x + 28 * unit - drift * 0.6, hy + 4 * unit, Math.max(1, 38 * unit), 0, Math.PI * 2);
+      ctx.arc(crater.x - 36 * unit, hy + 18 * unit, Math.max(1, 32 * unit), 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Scorched desert ground plane
     const gnd = ctx.createLinearGradient(0, hy, 0, height + 24);
     gnd.addColorStop(0, "#755238");
     gnd.addColorStop(0.55, "#4c3222");
@@ -1180,144 +1210,168 @@ export function createGroudonUlt(h) {
     ctx.fillStyle = gnd;
     ctx.fillRect(-32, hy, width + 64, height - hy + 56);
 
-    // Distant low ridge silhouettes far right
+    tracePoly(ctx, farRidge);
     ctx.fillStyle = "#3f2618";
-    ctx.fillRect(width * 0.8, hy - 18 * unit, width * 0.26, 22 * unit);
+    ctx.fill();
+  }
 
-    // 1. Traveling ground fissure racing beneath Boss (Magmatic Intrusion -> Surface Rupture)
-    const fp = clamp01(p / 0.55);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#160c08";
-    ctx.lineWidth = 7.4 * unit;
-    strokePolyline(ctx, fissurePts, fp);
-    ctx.strokeStyle = hexToRgba("#dc2626", 0.82);
-    ctx.lineWidth = 4.2 * unit;
-    strokePolyline(ctx, fissurePts, fp);
-    ctx.strokeStyle = hexToRgba("#fde047", 0.92);
-    ctx.lineWidth = 1.6 * unit;
-    strokePolyline(ctx, fissurePts, fp);
+  function drawCraterMound(ctx, heat) {
+    const { crater } = rockWave;
+    const hVal = clamp01(heat);
+    const glowR = Math.max(8, 62 * unit);
 
-    // Secondary foreground fault lines cracking open as rupture passes
-    for (let i = 0; i < branchCracks.length; i += 1) {
-      const br = branchCracks[i];
-      const bk = clamp01((p - br.triggerP) / 0.16);
-      if (bk <= 0.01) continue;
-      ctx.strokeStyle = "#1a0f0a";
-      ctx.lineWidth = 3.2 * unit;
-      strokePolyline(ctx, br.pts, bk);
-      ctx.strokeStyle = hexToRgba("#f97316", 0.72);
-      ctx.lineWidth = 1.3 * unit;
-      strokePolyline(ctx, br.pts, bk);
+    tracePoly(ctx, crater.backRim); ctx.fillStyle = "#1a0f0a"; ctx.fill();
+    if (hVal > 0.02) {
+      const g = ctx.createRadialGradient(crater.x, crater.y - 2 * unit, 3 * unit, crater.x, crater.y - 2 * unit, glowR);
+      g.addColorStop(0, hexToRgba("#fef08a", 0.92 * hVal));
+      g.addColorStop(0.32, hexToRgba("#f97316", 0.72 * hVal));
+      g.addColorStop(0.68, hexToRgba("#dc2626", 0.36 * hVal));
+      g.addColorStop(1, "rgba(44, 26, 17, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(crater.x - glowR, crater.y - glowR, glowR * 2, glowR * 1.45);
     }
 
-    // Track hero spire tip height so Boss gets physically shoved upward on impale
+    tracePoly(ctx, crater.frontMain); ctx.fillStyle = "#3f281c"; ctx.fill();
+    tracePoly(ctx, crater.frontShade); ctx.fillStyle = "#1d110b"; ctx.fill();
+    tracePoly(ctx, crater.frontLit); ctx.fillStyle = "#7d5940"; ctx.fill();
+
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.strokeStyle = hexToRgba("#fde047", 0.25 + 0.65 * hVal);
+    ctx.lineWidth = 1.9 * unit;
+    strokePolyline(ctx, crater.rimEdge, 1);
+  }
+
+  function beat3DesertCrack(ctx, theme, time, bossVisual, rawP) {
+    const p = clamp01(rawP);
+    const { hy, bossX, leadCracks } = rockWave;
+    const shake = (1 - ease(p) * 0.35) * 3.6 * unit;
+    ctx.save();
+    ctx.translate((rand(Math.floor(time * 40)) - 0.5) * shake, (rand(Math.floor(time * 40) + 5) - 0.5) * shake);
+
+    drawDesertScene(ctx, time, 0.52 + ease(p) * 0.14);
+
+    const ck = ease(clamp01(p * 1.25));
+    const heatBoost = p > 0.7 ? (p - 0.7) / 0.3 : 0;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 0; i < leadCracks.length; i += 1) {
+      ctx.strokeStyle = "#160c08"; ctx.lineWidth = (i === 0 ? 6.8 : 3.8) * unit;
+      strokePolyline(ctx, leadCracks[i], ck);
+      ctx.strokeStyle = hexToRgba(i === 0 && heatBoost > 0 ? "#fde047" : "#fb923c", (i === 0 ? 0.65 : 0.48) + heatBoost * 0.28);
+      ctx.lineWidth = (i === 0 ? 2.0 : 1.3) * unit;
+      strokePolyline(ctx, leadCracks[i], ck);
+    }
+
+    drawCraterMound(ctx, 0.58 + ease(p) * 0.4);
+    h.drawUnit(ctx, theme, bossX, hy + 12 * unit, 54 * unit, {
+      spriteUrl: bossVisual.sprite, maxW: 64 * unit, anchor: "bottom", fallbackColor: bossVisual.color,
+    });
+    ctx.restore();
+  }
+  // KẾT THÚC MẢNH 1
+
+    // BẮT ĐẦU MẢNH 2 (thay thế beat4RockWave cũ)
+  function beat4RockWave(ctx, theme, time, bossVisual, rawP) {
+    const p = clamp01(rawP);
+    const { hy, bossX, fissurePts, branchCracks, spires, turfLips, dustPuffs, chips } = rockWave;
+    const impactPulse = p >= 0.51 && p < 0.72 ? 1 - (p - 0.51) / 0.21 : 0;
+    const shake = (2.6 + p * 1.6 + impactPulse * 6.8) * unit;
+    ctx.save();
+    ctx.translate((rand(Math.floor(time * 52)) - 0.5) * shake, (rand(Math.floor(time * 52) + 3) - 0.5) * shake * 0.8);
+
+    drawDesertScene(ctx, time, lerp(0.64, 0.22, p), 0.14 + impactPulse * 0.16);
+
+    const fp = clamp01(p / 0.54);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "#160c08"; ctx.lineWidth = 7.4 * unit; strokePolyline(ctx, fissurePts, 1);
+    ctx.strokeStyle = hexToRgba("#dc2626", 0.85); ctx.lineWidth = 4.4 * unit; strokePolyline(ctx, fissurePts, fp);
+    ctx.strokeStyle = hexToRgba("#fde047", 0.94); ctx.lineWidth = 1.7 * unit; strokePolyline(ctx, fissurePts, fp);
+
+    for (let i = 0; i < branchCracks.length; i += 1) {
+      const bk = clamp01((p - branchCracks[i].triggerP) / 0.16);
+      if (bk <= 0.01) continue;
+      ctx.strokeStyle = "#1a0f0a"; ctx.lineWidth = 3.2 * unit; strokePolyline(ctx, branchCracks[i].pts, bk);
+      ctx.strokeStyle = hexToRgba("#f97316", 0.72); ctx.lineWidth = 1.3 * unit; strokePolyline(ctx, branchCracks[i].pts, bk);
+    }
+
     const hero = spires[spires.length - 1];
     const heroRise = clamp01((p - hero.startP) / hero.riseDur);
-    const heroFast = 1 - (1 - heroRise) * (1 - heroRise) * (1 - heroRise);
-    const heroRecoil = heroRise > 0.72 ? Math.sin(((heroRise - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
-    const heroTipY = hero.tipY + (1 - (heroFast + heroRecoil)) * hero.travelY;
+    const heroFast = 1 - Math.pow(1 - heroRise, 3);
+    const heroBump = heroRise > 0.72 ? Math.sin(((heroRise - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
+    const heroTipY = hero.tipY + (1 - (heroFast + heroBump)) * hero.travelY;
 
-    // 2. Staggered basalt spires erupting vertically through ground clip mask (zero horizontal slide)
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(-36, -36, width + 72, hy + 48 * unit);
-    ctx.clip();
-    // Strict ground seam mask right along fissure band
-    ctx.beginPath();
-    ctx.rect(-36, -36, width + 72, hy + 12 * unit + 36);
-    ctx.clip();
-
+    ctx.beginPath(); ctx.rect(-36, -36, width + 72, hy + 10 * unit + 36); ctx.clip();
     for (let i = 0; i < spires.length; i += 1) {
       const sp = spires[i];
       const r = clamp01((p - sp.startP) / sp.riseDur);
       if (r <= 0.005) continue;
-      const fastUp = 1 - (1 - r) * (1 - r) * (1 - r);
-      const recoil = r > 0.72 ? Math.sin(((r - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
-      const oy = (1 - (fastUp + recoil)) * sp.travelY;
-
-      tracePoly(ctx, sp.main, 0, oy);
-      ctx.fillStyle = sp.hero ? "#533b2c" : "#5e4332";
-      ctx.fill();
-
-      tracePoly(ctx, sp.shade, 0, oy);
-      ctx.fillStyle = "#1e120c";
-      ctx.fill();
-
-      tracePoly(ctx, sp.rim, 0, oy);
-      ctx.fillStyle = sp.hero ? "#b08c70" : "#9c7b63";
-      ctx.fill();
-
+      const fast = 1 - Math.pow(1 - r, 3);
+      const bump = r > 0.72 ? Math.sin(((r - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
+      const oy = (1 - (fast + bump)) * sp.travelY;
+      tracePoly(ctx, sp.main, 0, oy); ctx.fillStyle = sp.hero ? "#533b2c" : "#5e4332"; ctx.fill();
+      tracePoly(ctx, sp.shade, 0, oy); ctx.fillStyle = "#1e120c"; ctx.fill();
+      tracePoly(ctx, sp.rim, 0, oy); ctx.fillStyle = sp.hero ? "#b08c70" : "#9c7b63"; ctx.fill();
       ctx.strokeStyle = hexToRgba("#fde047", sp.hero ? 0.48 : 0.26);
-      ctx.lineWidth = 1.4 * unit;
-      strokePolyline(ctx, sp.ridge, 1, 0, oy);
+      ctx.lineWidth = 1.4 * unit; strokePolyline(ctx, sp.ridge, 1, 0, oy);
     }
     ctx.restore();
 
-    // 3. Magma vents flaring right along the fissure seam underneath erupting spires
+    for (let i = 0; i < turfLips.length; i += 1) {
+      const tl = turfLips[i];
+      const tr = clamp01((p - (tl.startP - 0.04)) / 0.14);
+      if (tr <= 0.01) continue;
+      const oy = lerp(10 * unit, 0, ease(tr));
+      tracePoly(ctx, tl.pts, 0, oy); ctx.fillStyle = tl.fill; ctx.fill();
+      ctx.strokeStyle = "#8c6244"; ctx.lineWidth = 1.5 * unit; strokePolyline(ctx, tl.topEdge, 1, 0, oy);
+    }
     for (let i = 0; i < spires.length; i += 1) {
       const sp = spires[i];
       const age = p - sp.startP;
       if (age <= 0) continue;
-      const flash = clamp01(1 - age / 0.34);
+      const flash = clamp01(1 - age / 0.36);
       const ventR = Math.max(4, sp.hw * (sp.hero ? 1.3 : 1.05));
       const vg = ctx.createRadialGradient(sp.x, hy + 8 * unit, 2, sp.x, hy + 8 * unit, ventR);
       vg.addColorStop(0, hexToRgba("#fef08a", 0.72 * flash + 0.22));
       vg.addColorStop(0.45, hexToRgba("#f97316", 0.54 * flash + 0.16));
       vg.addColorStop(1, "rgba(249, 115, 22, 0)");
-      ctx.fillStyle = vg;
-      ctx.fillRect(sp.x - ventR, hy - ventR * 0.5, ventR * 2, ventR * 1.1);
+      ctx.fillStyle = vg; ctx.fillRect(sp.x - ventR, hy - ventR * 0.5, ventR * 2, ventR * 1.1);
     }
-
-    // 4. Dust collars billowing outward right on top of the clip seam (Diegetic Seam Concealment)
     for (let i = 0; i < dustPuffs.length; i += 1) {
       const d = dustPuffs[i];
-      const dp = clamp01((p - d.startP) / 0.36);
+      const dp = clamp01((p - d.startP) / d.dur);
       if (dp <= 0.01 || dp >= 1) continue;
-      const a = Math.sin(dp * Math.PI) * 0.62;
-      const r = Math.max(1, d.rBase * lerp(0.55, 1.35, ease(dp)));
-      ctx.fillStyle = hexToRgba("#a87d56", a);
+      ctx.fillStyle = hexToRgba("#a87d56", Math.sin(dp * Math.PI) * 0.62);
       ctx.beginPath();
-      ctx.arc(d.x + d.driftX * ease(dp), d.y - dp * 9 * unit, r, 0, Math.PI * 2);
+      ctx.arc(d.x + d.driftX * ease(dp), d.y - dp * 9 * unit, Math.max(1, d.rBase * lerp(0.55, 1.38, ease(dp))), 0, Math.PI * 2);
       ctx.fill();
     }
-
-    // 5. Erupted rock & ember chips leaping upward from each breach
     for (let i = 0; i < chips.length; i += 1) {
       const c = chips[i];
       const cp = clamp01((p - c.startP) / 0.42);
       if (cp <= 0.01 || cp >= 1) continue;
-      const cx = c.x + c.vx * cp;
-      const cy = c.y + c.vy * cp + cp * cp * 118 * unit;
       ctx.fillStyle = c.magma ? "#fb923c" : "#2e1c14";
-      ctx.fillRect(Math.round(cx), Math.round(cy), c.sz, c.sz * 0.8);
+      ctx.fillRect(Math.round(c.x + c.vx * cp), Math.round(c.y + c.vy * cp + cp * cp * 118 * unit), c.sz, c.sz * 0.8);
     }
 
-    // 6. Boss standing on ridge then violently knocked straight up when hero spire impales
-    const launch = clamp01((p - 0.525) / 0.455);
-    const knockEase = 1 - Math.pow(1 - launch, 2.15);
-    const bossBaseY = hy + 12 * unit;
-    const freeBossY = bossBaseY - knockEase * (hy * 0.7);
-    const bossY = heroRise > 0 ? Math.min(freeBossY, heroTipY + 10 * unit) : bossBaseY;
-    const curbossX = bossX + launch * 14 * unit;
+    drawCraterMound(ctx, lerp(0.95, 0.24, p));
 
-    h.drawUnit(ctx, theme, curbossX, bossY, 54 * unit, {
-      spriteUrl: bossVisual.sprite,
-      maxW: 64 * unit,
-      anchor: "bottom",
-      rot: launch * 0.44,
-      mode: launch > 0.03 && launch < 0.34 ? "flash" : "normal",
-      fallbackColor: bossVisual.color,
+    const launch = clamp01((p - 0.515) / 0.465);
+    const bossBaseY = hy + 12 * unit;
+    const bossY = heroRise > 0 ? Math.min(bossBaseY - (1 - Math.pow(1 - launch, 2.15)) * (hy * 0.7), heroTipY + 10 * unit) : bossBaseY;
+    const curBossX = bossX + launch * 14 * unit;
+    h.drawUnit(ctx, theme, curBossX, bossY, 54 * unit, {
+      spriteUrl: bossVisual.sprite, maxW: 64 * unit, anchor: "bottom",
+      rot: launch * 0.44, mode: launch > 0.03 && launch < 0.34 ? "flash" : "normal", fallbackColor: bossVisual.color,
     });
 
-    // Crisp upward impale burst right where hero spire slams into Boss
     if (impactPulse > 0.02) {
       h.flare(ctx, hero.x + 8 * unit, hy - 4 * unit, 64 * unit * impactPulse, 26 * unit * impactPulse, 3.6 * unit, "#fef08a");
       h.flare(ctx, hero.x + 8 * unit, hy - 4 * unit, 44 * unit * impactPulse, 14 * unit * impactPulse, 2 * unit, "#ef4444");
     }
-
     ctx.restore();
   }
+  // KẾT THÚC MẢNH 2
+
 
   function beat5BladeAscent(ctx, theme, time, bossVisual, rawP) {
     const p = clamp01(rawP);
