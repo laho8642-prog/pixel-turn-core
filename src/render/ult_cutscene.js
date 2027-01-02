@@ -92,9 +92,10 @@ export const ULT_PRESETS = Object.freeze({
     hitTime: 6.35,
     skipAfter: 0.55,
     phaseTimes: Object.freeze({
-      wipeStart: 2.65,
-      wipeEnd: 2.93,
-      dropStart: 5.0,
+      s2: 1.2,
+      s3: 2.6,
+      s4: 3.8,
+      s5: 5.0,
     }),
     sprite: "./assets/kyogre_front.webp",
     spriteBack: "./assets/kyogre_back.webp",
