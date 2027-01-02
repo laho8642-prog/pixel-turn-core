@@ -328,8 +328,8 @@ export function createGiratinaUlt(h) {
       ctx.fillRect(-24, -24, width + 48, height + 48);
     }
 
-    h.drawMotif(ctx, theme, gx, gBottom - 84 * unit, lerp(28, 72, rise) * unit, p * 0.95, 0.22 + charge * 0.28);
-
+    h.drawMotif(ctx, theme, gx, gBottom - 84 * unit, lerp(28, 72, rise) * unit, time * 0.55, 0.22 + charge * 0.28);
+  
     h.drawUnit(ctx, theme, gx + shake, gBottom + shake * 0.35, gH, {
       spriteUrl: theme.spriteBack || theme.sprite,
       maxW: gMaxW,
@@ -655,8 +655,8 @@ export function createGiratinaUlt(h) {
     const t = h.getTarget();
     const crimson = theme.crimson || "#f43f5e";
 
-    if (p < 0.065) {
-      h.fill(ctx, p < 0.032 ? theme.flashHit : theme.flashMid, 0.95);
+    if (p < 0.04) {
+      h.fill(ctx, p < 0.02 ? theme.flashHit : theme.flashMid, 0.95);
       h.flare(
         ctx,
         t.x,
@@ -664,7 +664,7 @@ export function createGiratinaUlt(h) {
         Math.max(width, height),
         Math.max(width, height) * 0.28,
         15 * unit,
-        p < 0.032 ? theme.stroke : crimson
+        p < 0.02 ? theme.stroke : crimson
       );
       return;
     }
