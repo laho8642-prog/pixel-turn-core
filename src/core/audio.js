@@ -1,4 +1,6 @@
 // Âm thanh tổng hợp bằng WebAudio, không cần file âm thanh ngoài.
+import { bindUltSound } from "./ult_audio.js";
+
 const UNLOCK_EVENTS = ["pointerdown", "pointerup", "keydown"];
 
 export function createAudio(bus, events, isEnabled) {
@@ -111,10 +113,8 @@ export function createAudio(bus, events, isEnabled) {
     tone(587, 784, 0.16, "sine", { gainPeak: 0.06, cue: "heal", minGapMs: 80 });
     tone(784, 988, 0.18, "sine", { gainPeak: 0.045, delay: 0.06 });
   });
-  on(events?.ULT_START, () => {
-    tone(140, 720, 0.52, "sawtooth", { gainPeak: 0.065, cue: "ult", minGapMs: 120 });
-    tone(280, 980, 0.44, "triangle", { gainPeak: 0.04, delay: 0.08 });
-  });
+  // Âm thanh ult do ult_audio.js phát theo giờ cutscene
+  bindUltSound(() => (ac && ac.state === "running" && isSoundOn() ? ac : null));
   on(events?.ARMOR_BREAK, () => {
     tone(920, 90, 0.3, "sawtooth", { gainPeak: 0.075, cue: "break", minGapMs: 100 });
     tone(220, 75, 0.26, "square", { gainPeak: 0.05, delay: 0.04 });
