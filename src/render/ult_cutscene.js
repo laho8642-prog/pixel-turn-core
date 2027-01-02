@@ -4,6 +4,8 @@ import { createClassicUlt } from "./ult/classic.js";
 import { createKyogreUlt } from "./ult/kyogre.js";
 import { createGiratinaUlt } from "./ult/giratina.js";
 import { createRayquazaUlt } from "./ult/rayquaza.js";
+import { createGroudonUlt } from "./ult/groudon.js";
+
 
 
 
@@ -48,22 +50,27 @@ export const ULT_PRESETS = Object.freeze({
   }),
   groudon: Object.freeze({
     id: "groudon",
-    mode: "classic",
-    duration: 3.6,
-    hitTime: 2.45,
-    skipAfter: 0.5,
-    phaseTimes: Object.freeze({ chargeStart: 0.85, diveStart: 1.95 }),
+    mode: "precipice_blades",
+    duration: 9.1,
+    hitTime: 6.75,
+    skipAfter: 0.55,
+    phaseTimes: Object.freeze({
+      orbsStart: 2.35,
+      desertStart: 4.15,
+      waveStart: 5.15,
+      bladeStart: 6.05,
+    }),
     sprite: "./assets/groudon_front.webp",
     spriteBack: "./assets/groudon_back.webp",
     faceLeft: true,
     skillName: "ĐOẠN NHAI CHI KIẾM",
     motif: "quake",
-    bgIntro: "#140604",
-    bgCharge: "#240904",
-    bgDive: "#1c0705",
-    bgImpact: "#120403",
+    bgIntro: "#12090e",
+    bgCharge: "#2a0804",
+    bgDive: "#0a1752",
+    bgImpact: "#050819",
     flashHit: "#fff7ed",
-    flashMid: "#431407",
+    flashMid: "#7c2d12",
     primary: "#ef4444",
     glow: "#f97316",
     accent: "#fde047",
@@ -74,7 +81,7 @@ export const ULT_PRESETS = Object.freeze({
     dark: "#3b0d06",
     flashSprite: "#ffedd5",
     stroke: "#1c0603",
-    ring3: "#fef08a",
+    ring3: "#f43f5e",
   }),
   kyogre: Object.freeze({
     id: "kyogre",
@@ -179,6 +186,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     two_phase_tide: createKyogreUlt(helpers),
     shadow_force: createGiratinaUlt(helpers),
     dragon_ascent: createRayquazaUlt(helpers),
+    precipice_blades: createGroudonUlt(helpers),
   };
   const getHandler = () => handlers[theme.mode] || classicHandler;
 
