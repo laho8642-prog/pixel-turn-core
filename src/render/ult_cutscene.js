@@ -6,6 +6,7 @@ import { createGiratinaUlt } from "./ult/giratina.js";
 import { createRayquazaUlt } from "./ult/rayquaza.js";
 import { createGroudonUlt } from "./ult/groudon.js";
 import { HIT_STOP, visualTime, drawImpact } from "./ult/impact_core.js";
+import { ultSoundStart, ultSoundTick, ultSoundStop } from "../core/ult_audio.js";
 
 
 
@@ -197,7 +198,9 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
       if (time < 0 || e?.target?.tagName !== "CANVAS") return;
       if (time < (theme.skipAfter ?? 0.5)) return;
       const nextTime = getHandler().getSkipTarget(theme, visualTime(time, theme.hitTime));
-      if (nextTime !== null) time = nextTime > theme.hitTime ? nextTime + HIT_STOP : nextTime;
+      if (nextTime === null) return;
+      time = nextTime > theme.hitTime ? nextTime + HIT_STOP : nextTime;
+      ultSoundStart(theme, time);
     },
     { passive: true }
   );
@@ -222,9 +225,11 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     }
     time = 0;
     hitFired = false;
+    ultSoundStart(theme);
   }
 
   function cancel() {
+    ultSoundStop();
     time = -1;
     hitFired = false;
     damage = 0;
@@ -244,6 +249,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     }
     if (time < 0) return;
     time += dt;
+    ultSoundTick(theme, time);
     if (!hitFired && time >= theme.hitTime) {
       hitFired = true;
       if (typeof onImpact === "function") onImpact();
