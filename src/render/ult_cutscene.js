@@ -2,6 +2,8 @@ import { getSpriteEntry } from "./actor_layer.js";
 import { createUltHelpers } from "./ult/helpers.js";
 import { createClassicUlt } from "./ult/classic.js";
 import { createKyogreUlt } from "./ult/kyogre.js";
+import { createGiratinaUlt } from "./ult/giratina.js";
+
 
 // Schema mở & Registry: mỗi Pokémon chọn `mode` riêng, thêm con mới chỉ gắn 1 dòng handler.
 export const ULT_PRESETS = Object.freeze({
@@ -101,27 +103,34 @@ export const ULT_PRESETS = Object.freeze({
     ring3: "#7dd3fc",
   }),
   giratina: Object.freeze({
+    giratina: Object.freeze({
     id: "giratina",
-    mode: "classic",
-    duration: 3.6,
-    hitTime: 2.45,
-    skipAfter: 0.5,
-    phaseTimes: Object.freeze({ chargeStart: 0.85, diveStart: 1.95 }),
+    mode: "shadow_force",
+    duration: 4.85,
+    hitTime: 3.35,
+    skipAfter: 0.55,
+    phaseTimes: Object.freeze({
+      flashStart: 1.25,
+      riftStart: 1.44,
+      strikeStart: 2.38,
+    }),
     sprite: "./assets/giratina_front.webp",
     spriteBack: "./assets/giratina_back.webp",
     faceLeft: true,
     skillName: "ÁM ẢNH TIỀM KÍCH",
     motif: "rift",
-    bgIntro: "#090312",
+    bgIntro: "#080b12",
     bgCharge: "#18062a",
     bgDive: "#11041f",
     bgImpact: "#07020d",
     flashHit: "#faf5ff",
-    flashMid: "#2e1065",
+    flashMid: "#3b0764",
     primary: "#a855f7",
     glow: "#c084fc",
     accent: "#f5d0fe",
     spark: "#f43f5e",
+    crimson: "#f43f5e",
+    crimsonDark: "#9f1239",
     lineCharge: "#6b21a8",
     lineDive: "#fda4af",
     sil: "#9333ea",
@@ -157,9 +166,10 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
 
   const helpers = createUltHelpers({ width, height, target });
   const classicHandler = createClassicUlt(helpers);
-  const handlers = {
+    const handlers = {
     classic: classicHandler,
     two_phase_tide: createKyogreUlt(helpers),
+    shadow_force: createGiratinaUlt(helpers),
   };
   const getHandler = () => handlers[theme.mode] || classicHandler;
 
