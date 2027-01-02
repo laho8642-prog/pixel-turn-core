@@ -103,7 +103,6 @@ export const ULT_PRESETS = Object.freeze({
     ring3: "#7dd3fc",
   }),
   giratina: Object.freeze({
-    giratina: Object.freeze({
     id: "giratina",
     mode: "shadow_force",
     duration: 4.85,
