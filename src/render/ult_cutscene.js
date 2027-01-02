@@ -121,13 +121,13 @@ export const ULT_PRESETS = Object.freeze({
   giratina: Object.freeze({
     id: "giratina",
     mode: "shadow_force",
-    duration: 4.85,
-    hitTime: 3.35,
+    duration: 8.8,
+    hitTime: 6.3,
     skipAfter: 0.55,
     phaseTimes: Object.freeze({
-      flashStart: 1.25,
-      riftStart: 1.44,
-      strikeStart: 2.38,
+      flashStart: 2.35,
+      riftStart: 2.59,
+      strikeStart: 4.45,
     }),
     sprite: "./assets/giratina_front.webp",
     spriteBack: "./assets/giratina_back.webp",
