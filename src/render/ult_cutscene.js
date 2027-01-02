@@ -3,39 +3,48 @@ import { createUltHelpers } from "./ult/helpers.js";
 import { createClassicUlt } from "./ult/classic.js";
 import { createKyogreUlt } from "./ult/kyogre.js";
 import { createGiratinaUlt } from "./ult/giratina.js";
+import { createRayquazaUlt } from "./ult/rayquaza.js";
+
 
 
 // Schema mở & Registry: mỗi Pokémon chọn `mode` riêng, thêm con mới chỉ gắn 1 dòng handler.
 export const ULT_PRESETS = Object.freeze({
-  rayquaza: Object.freeze({
+    rayquaza: Object.freeze({
     id: "rayquaza",
-    mode: "classic",
-    duration: 3.6,
-    hitTime: 2.45,
-    skipAfter: 0.5,
-    phaseTimes: Object.freeze({ chargeStart: 0.85, diveStart: 1.95 }),
+    mode: "dragon_ascent",
+    duration: 5.05,
+    hitTime: 3.45,
+    skipAfter: 0.55,
+    phaseTimes: Object.freeze({
+      horizonStart: 1.28,
+      meteorStart: 1.98,
+      nebulaStart: 2.92,
+    }),
     sprite: "./assets/rayquaza_front.webp",
     spriteBack: "./assets/rayquaza_back.webp",
+    spriteSil: "./assets/rayquaza_cloud_sil.webp",
     faceLeft: true,
     skillName: "HỌA LONG ĐIỂM TÌNH",
-    motif: "seal",
-    bgIntro: "#030c10",
-    bgCharge: "#041813",
-    bgDive: "#051126",
-    bgImpact: "#020b09",
-    flashHit: "#f0fdf4",
-    flashMid: "#042f2e",
-    primary: "#22c55e",
-    glow: "#4ade80",
+    motif: "rings",
+    bgIntro: "#052a2b",
+    bgCharge: "#0b0820",
+    bgDive: "#100826",
+    bgImpact: "#0b1130",
+    flashHit: "#fefce8",
+    flashMid: "#92400e",
+    primary: "#10b981",
+    glow: "#5eead4",
     accent: "#fef08a",
-    spark: "#facc15",
-    lineCharge: "#166534",
-    lineDive: "#7dd3fc",
-    sil: "#10b981",
-    dark: "#063024",
-    flashSprite: "#ecfdf5",
-    stroke: "#03120d",
-    ring3: "#e0f2fe",
+    spark: "#fde047",
+    gold: "#fde047",
+    meteorOrange: "#f97316",
+    lineCharge: "#059669",
+    lineDive: "#f5d0fe",
+    sil: "#059669",
+    dark: "#064e3b",
+    flashSprite: "#fefce8",
+    stroke: "#022c22",
+    ring3: "#fdba74",
   }),
   groudon: Object.freeze({
     id: "groudon",
@@ -169,6 +178,7 @@ export function createUltCutscene({ width, height, target, onImpact, theme: init
     classic: classicHandler,
     two_phase_tide: createKyogreUlt(helpers),
     shadow_force: createGiratinaUlt(helpers),
+    dragon_ascent: createRayquazaUlt(helpers),
   };
   const getHandler = () => handlers[theme.mode] || classicHandler;
 
