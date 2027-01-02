@@ -649,6 +649,9 @@ function strokePolyline(ctx, pts, ratio = 1, ox = 0, oy = 0) {
 }
 
 export function createGroudonUlt(h) {
+  const layer = document.createElement("canvas");
+  layer.width = h.width;
+  layer.height = h.height;
   const { width, height, unit } = h;
   const plates = buildPlateRows(width, height, unit);
   const cavern = buildCavernArena(width, height);
@@ -1097,7 +1100,7 @@ export function createGroudonUlt(h) {
       spriteUrl: theme.sprite,
       maxW: width * 0.58,
       anchor: "bottom",
-      flipX: false,
+      flipX: h.shouldFlip(theme, 1),
       mode: p < 0.07 ? "flash" : "normal",
     });
 
@@ -1241,292 +1244,127 @@ export function createGroudonUlt(h) {
     strokePolyline(ctx, crater.rimEdge, 1);
   }
 
-  function beat3DesertCrack(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
-    const { hy, bossX, leadCracks } = rockWave;
-    const shake = (1 - ease(p) * 0.35) * 3.6 * unit;
+  // ---- Nửa sau: Groudon luôn có mặt, đòn đánh chạy liền từ chân nó tới boss ----
+  const floorY = () => h.getTarget().y + 46 * unit;
+
+  function desert(ctx, time, smoke) {
+    // Nâng nền sa mạc cũ 40px để boss đứng chạm đất
     ctx.save();
-    ctx.translate((rand(Math.floor(time * 40)) - 0.5) * shake, (rand(Math.floor(time * 40) + 5) - 0.5) * shake);
-
-    drawDesertScene(ctx, time, 0.52 + ease(p) * 0.14);
-
-    const ck = ease(clamp01(p * 1.25));
-    const heatBoost = p > 0.7 ? (p - 0.7) / 0.3 : 0;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (let i = 0; i < leadCracks.length; i += 1) {
-      ctx.strokeStyle = "#160c08"; ctx.lineWidth = (i === 0 ? 6.8 : 3.8) * unit;
-      strokePolyline(ctx, leadCracks[i], ck);
-      ctx.strokeStyle = hexToRgba(i === 0 && heatBoost > 0 ? "#fde047" : "#fb923c", (i === 0 ? 0.65 : 0.48) + heatBoost * 0.28);
-      ctx.lineWidth = (i === 0 ? 2.0 : 1.3) * unit;
-      strokePolyline(ctx, leadCracks[i], ck);
-    }
-
-    drawCraterMound(ctx, 0.58 + ease(p) * 0.4);
-    h.drawUnit(ctx, theme, bossX, hy + 12 * unit, 54 * unit, {
-      spriteUrl: bossVisual.sprite, maxW: 64 * unit, anchor: "bottom", fallbackColor: bossVisual.color,
-    });
+    ctx.translate(0, -40 * unit);
+    drawDesertScene(ctx, time, smoke);
     ctx.restore();
   }
-  // KẾT THÚC MẢNH 1
 
-    // BẮT ĐẦU MẢNH 2 (thay thế beat4RockWave cũ)
-  function beat4RockWave(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
-    const { hy, bossX, fissurePts, branchCracks, spires, turfLips, dustPuffs, chips } = rockWave;
-    const impactPulse = p >= 0.51 && p < 0.72 ? 1 - (p - 0.51) / 0.21 : 0;
-    const shake = (2.6 + p * 1.6 + impactPulse * 6.8) * unit;
-    ctx.save();
-    ctx.translate((rand(Math.floor(time * 52)) - 0.5) * shake, (rand(Math.floor(time * 52) + 3) - 0.5) * shake * 0.8);
+  function quake(ctx, time, amp) {
+    if (amp > 0) ctx.translate((rand(Math.floor(time * 45)) - 0.5) * amp * unit, (rand(Math.floor(time * 45) + 7) - 0.5) * amp * unit);
+  }
 
-    drawDesertScene(ctx, time, lerp(0.64, 0.22, p), 0.14 + impactPulse * 0.16);
+  function bossAt(ctx, theme, visual, opts = {}) {
+    h.drawUnit(ctx, theme, h.getTarget().x, floorY(), 92 * unit, {
+      spriteUrl: visual.sprite, maxW: 104 * unit, anchor: "bottom", fallbackColor: visual.color, ...opts,
+    });
+  }
 
-    const fp = clamp01(p / 0.54);
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = "#160c08"; ctx.lineWidth = 7.4 * unit; strokePolyline(ctx, fissurePts, 1);
-    ctx.strokeStyle = hexToRgba("#dc2626", 0.85); ctx.lineWidth = 4.4 * unit; strokePolyline(ctx, fissurePts, fp);
-    ctx.strokeStyle = hexToRgba("#fde047", 0.94); ctx.lineWidth = 1.7 * unit; strokePolyline(ctx, fissurePts, fp);
+  function hero(ctx, theme, x, feetY, size, opts = {}) {
+    h.drawUnit(ctx, theme, x, feetY, size, { spriteUrl: theme.spriteBack, maxW: width * 0.55, anchor: "bottom", ...opts });
+  }
 
-    for (let i = 0; i < branchCracks.length; i += 1) {
-      const bk = clamp01((p - branchCracks[i].triggerP) / 0.16);
-      if (bk <= 0.01) continue;
-      ctx.strokeStyle = "#1a0f0a"; ctx.lineWidth = 3.2 * unit; strokePolyline(ctx, branchCracks[i].pts, bk);
-      ctx.strokeStyle = hexToRgba("#f97316", 0.72); ctx.lineWidth = 1.3 * unit; strokePolyline(ctx, branchCracks[i].pts, bk);
-    }
-
-    const hero = spires[spires.length - 1];
-    const heroRise = clamp01((p - hero.startP) / hero.riseDur);
-    const heroFast = 1 - Math.pow(1 - heroRise, 3);
-    const heroBump = heroRise > 0.72 ? Math.sin(((heroRise - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
-    const heroTipY = hero.tipY + (1 - (heroFast + heroBump)) * hero.travelY;
-
-    ctx.save();
-    ctx.beginPath(); ctx.rect(-36, -36, width + 72, hy + 10 * unit + 36); ctx.clip();
-    for (let i = 0; i < spires.length; i += 1) {
-      const sp = spires[i];
-      const r = clamp01((p - sp.startP) / sp.riseDur);
-      if (r <= 0.005) continue;
-      const fast = 1 - Math.pow(1 - r, 3);
-      const bump = r > 0.72 ? Math.sin(((r - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
-      const oy = (1 - (fast + bump)) * sp.travelY;
-      tracePoly(ctx, sp.main, 0, oy); ctx.fillStyle = sp.hero ? "#533b2c" : "#5e4332"; ctx.fill();
-      tracePoly(ctx, sp.shade, 0, oy); ctx.fillStyle = "#1e120c"; ctx.fill();
-      tracePoly(ctx, sp.rim, 0, oy); ctx.fillStyle = sp.hero ? "#b08c70" : "#9c7b63"; ctx.fill();
-      ctx.strokeStyle = hexToRgba("#fde047", sp.hero ? 0.48 : 0.26);
-      ctx.lineWidth = 1.4 * unit; strokePolyline(ctx, sp.ridge, 1, 0, oy);
-    }
-    ctx.restore();
-
-    for (let i = 0; i < turfLips.length; i += 1) {
-      const tl = turfLips[i];
-      const tr = clamp01((p - (tl.startP - 0.04)) / 0.14);
-      if (tr <= 0.01) continue;
-      const oy = lerp(10 * unit, 0, ease(tr));
-      tracePoly(ctx, tl.pts, 0, oy); ctx.fillStyle = tl.fill; ctx.fill();
-      ctx.strokeStyle = "#8c6244"; ctx.lineWidth = 1.5 * unit; strokePolyline(ctx, tl.topEdge, 1, 0, oy);
-    }
-    for (let i = 0; i < spires.length; i += 1) {
-      const sp = spires[i];
-      const age = p - sp.startP;
-      if (age <= 0) continue;
-      const flash = clamp01(1 - age / 0.36);
-      const ventR = Math.max(4, sp.hw * (sp.hero ? 1.3 : 1.05));
-      const vg = ctx.createRadialGradient(sp.x, hy + 8 * unit, 2, sp.x, hy + 8 * unit, ventR);
-      vg.addColorStop(0, hexToRgba("#fef08a", 0.72 * flash + 0.22));
-      vg.addColorStop(0.45, hexToRgba("#f97316", 0.54 * flash + 0.16));
-      vg.addColorStop(1, "rgba(249, 115, 22, 0)");
-      ctx.fillStyle = vg; ctx.fillRect(sp.x - ventR, hy - ventR * 0.5, ventR * 2, ventR * 1.1);
-    }
-    for (let i = 0; i < dustPuffs.length; i += 1) {
-      const d = dustPuffs[i];
-      const dp = clamp01((p - d.startP) / d.dur);
-      if (dp <= 0.01 || dp >= 1) continue;
-      ctx.fillStyle = hexToRgba("#a87d56", Math.sin(dp * Math.PI) * 0.62);
+  // Lưỡi kiếm đá: mép răng cưa, mặt sáng / mặt tối, khe dung nham
+  function spike(ctx, x, base, w, tall, lean) {
+    if (tall < 2) return;
+    const pt = (dx, k) => [Math.round(x + dx * w + lean * k), Math.round(base - tall * k)];
+    const face = (pts, color) => {
       ctx.beginPath();
-      ctx.arc(d.x + d.driftX * ease(dp), d.y - dp * 9 * unit, Math.max(1, d.rBase * lerp(0.55, 1.38, ease(dp))), 0, Math.PI * 2);
+      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
+      ctx.fillStyle = color;
       ctx.fill();
-    }
-    for (let i = 0; i < chips.length; i += 1) {
-      const c = chips[i];
-      const cp = clamp01((p - c.startP) / 0.42);
-      if (cp <= 0.01 || cp >= 1) continue;
-      ctx.fillStyle = c.magma ? "#fb923c" : "#2e1c14";
-      ctx.fillRect(Math.round(c.x + c.vx * cp), Math.round(c.y + c.vy * cp + cp * cp * 118 * unit), c.sz, c.sz * 0.8);
-    }
-
-    drawCraterMound(ctx, lerp(0.95, 0.24, p));
-
-    const launch = clamp01((p - 0.515) / 0.465);
-    const bossBaseY = hy + 12 * unit;
-    const bossY = heroRise > 0 ? Math.min(bossBaseY - (1 - Math.pow(1 - launch, 2.15)) * (hy * 0.7), heroTipY + 10 * unit) : bossBaseY;
-    const curBossX = bossX + launch * 14 * unit;
-    h.drawUnit(ctx, theme, curBossX, bossY, 54 * unit, {
-      spriteUrl: bossVisual.sprite, maxW: 64 * unit, anchor: "bottom",
-      rot: launch * 0.44, mode: launch > 0.03 && launch < 0.34 ? "flash" : "normal", fallbackColor: bossVisual.color,
-    });
-
-    if (impactPulse > 0.02) {
-      h.flare(ctx, hero.x + 8 * unit, hy - 4 * unit, 64 * unit * impactPulse, 26 * unit * impactPulse, 3.6 * unit, "#fef08a");
-      h.flare(ctx, hero.x + 8 * unit, hy - 4 * unit, 44 * unit * impactPulse, 14 * unit * impactPulse, 2 * unit, "#ef4444");
-    }
-    ctx.restore();
-  }
-  // KẾT THÚC MẢNH 2
-
-
-  function beat5BladeAscent(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
-    const t = h.getTarget();
-    const blade = getBlade(t);
-    const thrust = ease(clamp01(p / 0.46));
-    const hold = clamp01((p - 0.58) / 0.42);
-
-    // Deep starry indigo night sky darkening slightly during pre-impact hold
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, hold > 0 ? "#030511" : "#060b21");
-    sky.addColorStop(0.6, "#0e1d52");
-    sky.addColorStop(1, "#1e3a8a");
-    ctx.fillStyle = sky;
-    ctx.fillRect(-24, -24, width + 48, height + 48);
-
-    drawStars(ctx, time, 0.88);
-
-    // Towering diagonal Precipice Blade rock pillar surging upward from bottom-left
-    const bx = lerp(-86 * unit, 0, thrust);
-    const by = lerp(112 * unit, 0, thrust);
-    drawPrecipiceBlade(ctx, blade, bx, by, true);
-
-    // Boss hanging near the soaring blade tip
-    const bossX = blade.peakX - 18 * unit;
-    const bossY = blade.peakY - 6 * unit - Math.sin(clamp01(p) * Math.PI) * 10 * unit;
-    h.drawUnit(ctx, theme, bossX, bossY, 46 * unit, {
-      spriteUrl: bossVisual.sprite,
-      maxW: 54 * unit,
-      rot: -0.14 + hold * 0.12,
-      mode: hold > 0.72 ? "flash" : "normal",
-      fallbackColor: bossVisual.color,
-    });
-
-    // Crisp white glint + orange targeting ring near blade summit
-    if (p > 0.18 && p < 0.72) {
-      const rp = clamp01((p - 0.18) / 0.48);
-      const rx = blade.peakX + 26 * unit;
-      const ry = blade.peakY + 14 * unit;
-      const ringR = Math.max(2, lerp(28, 12, rp) * unit);
-      h.circle(ctx, rx, ry, ringR, hexToRgba("#f97316", 0.9 * (1 - rp * 0.35)), true, 2.8 * unit);
-      h.circle(ctx, rx, ry, ringR * 0.56, "#fde047");
-      h.circle(ctx, blade.peakX + 4 * unit, blade.peakY - 22 * unit, 3.5 * unit, "#fefce8");
-    }
-
-    // Weighted Pre-Impact Hold: crimson tip spark pulsing intensely right before detonation
-    if (hold > 0.02) {
-      h.fill(ctx, "#040614", hold * 0.32);
-      const r = lerp(4, 20, Math.sin(hold * Math.PI * 0.9)) * unit;
-      h.circle(ctx, blade.peakX, blade.peakY, r * 2.1, hexToRgba("#ef4444", 0.48 * hold));
-      h.circle(ctx, blade.peakX, blade.peakY, r, "#dc2626");
-      h.circle(ctx, blade.peakX, blade.peakY, r * 0.48, "#fefce8");
-      h.flare(ctx, blade.peakX, blade.peakY, (24 + hold * 68) * unit, (24 + hold * 68) * unit, 3.6 * unit, "#fde047");
-    }
-  }
-
-  function beat6Explode(ctx, theme, time, damage, rawP) {
-    const p = clamp01(rawP);
-    const t = h.getTarget();
-    const blade = getBlade(t);
-
-    if (p < 0.055) {
-      const warm = p < 0.028;
-      h.fill(ctx, warm ? theme.flashHit : theme.flashMid, 0.95);
-      h.flare(
-        ctx,
-        blade.peakX,
-        blade.peakY,
-        Math.max(width, height),
-        Math.max(width, height) * 0.34,
-        15 * unit,
-        warm ? "#ffffff" : "#f97316"
-      );
-      return;
-    }
-
-    const fade = 1 - clamp01((p - 0.64) / 0.36);
-    const out = ease(p);
-    const shake = (1 - clamp01(p * 1.4)) * 15 * unit;
-    const sx = (rand(Math.floor(time * 54)) - 0.5) * shake;
-    const sy = (rand(Math.floor(time * 54) + 11) - 0.5) * shake;
-
-    ctx.save();
-    ctx.translate(sx, sy);
-
-    // Night sky with starry zenith & vivid rose-magenta / orange horizon aftermath
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, hexToRgba("#050819", 0.9 * fade));
-    sky.addColorStop(0.45, hexToRgba("#172554", 0.86 * fade));
-    sky.addColorStop(0.76, hexToRgba("#be185d", 0.55 * fade));
-    sky.addColorStop(1, hexToRgba("#ea580c", 0.6 * fade));
-    ctx.fillStyle = sky;
-    ctx.fillRect(-28, -28, width + 56, height + 56);
-
-    drawStars(ctx, time, 0.82 * fade);
-
-    ctx.globalAlpha = fade;
-
-    // Expanding volcanic blast glow around actual Boss coordinate (t.x, t.y)
-    const ig = ctx.createRadialGradient(t.x, t.y, 6, t.x, t.y, 175 * unit * (0.45 + out * 0.6));
-    ig.addColorStop(0, hexToRgba("#fef08a", 0.82));
-    ig.addColorStop(0.36, hexToRgba("#f97316", 0.54));
-    ig.addColorStop(0.72, hexToRgba("#be185d", 0.25));
-    ig.addColorStop(1, "rgba(5, 8, 25, 0)");
-    ctx.fillStyle = ig;
+    };
+    const tip = pt(0, 1);
+    face([pt(-0.5, 0), pt(-0.28, 0.32), pt(-0.34, 0.4), pt(-0.12, 0.7), tip, pt(0.05, 0)], "#a8795a");
+    face([tip, pt(0.16, 0.66), pt(0.34, 0.55), pt(0.3, 0.28), pt(0.5, 0), pt(0.05, 0)], "#4a2a1a");
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 2 * unit;
     ctx.beginPath();
-    ctx.arc(t.x, t.y, 180 * unit, 0, Math.PI * 2);
-    ctx.fill();
+    [pt(0.05, 0), pt(-0.06, 0.3), pt(0.07, 0.5), pt(-0.02, 0.82)].forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.stroke();
+  }
 
-    // Stark silhouetted diagonal Precipice Blade cutting across the night sky
-    drawPrecipiceBlade(ctx, blade, 0, out * 10 * unit, true);
-
-    // Drifting floating rock shards surrounding the blade summit
-    ctx.fillStyle = "#2b1c17";
-    for (let i = 0; i < blade.floating.length; i += 1) {
-      const f = blade.floating[i];
-      const fx = f.x + Math.sin(time * 1.6 + i) * 4 * unit;
-      const fy = f.y - out * 14 * unit;
-      ctx.fillRect(Math.round(fx), Math.round(fy), f.s, f.s * 0.72);
+  function crack(ctx, k) {
+    const x0 = 140 * unit;
+    const y0 = floorY() + 40 * unit;
+    const t = h.getTarget();
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    for (let i = 1; i <= 14 * clamp01(k); i += 1) {
+      ctx.lineTo(x0 + ((t.x - x0) * i) / 14, y0 + ((floorY() - y0) * i) / 14 + (i % 2 ? 7 : -7) * unit);
     }
-
-    // Expanding shockwave rings from impact
-    const ringColors = ["#fef08a", "#f97316", "#f43f5e"];
-    ctx.lineWidth = 3 * unit;
-    for (let i = 0; i < 3; i += 1) {
-      const r = Math.max(0.5, (out - i * 0.14) * 200 * unit);
-      ctx.strokeStyle = ringColors[i];
-      ctx.beginPath();
-      ctx.ellipse(t.x, t.y + 4 * unit, r, Math.max(0.5, r * 0.42), 0, 0, Math.PI * 2);
+    ctx.lineJoin = "miter";
+    [["#1c0a03", 9], ["#f97316", 4], ["#fef08a", 1.5]].forEach(([c, w]) => {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w * unit;
       ctx.stroke();
-    }
+    });
+  }
 
-    // Peak starburst flash dissipating smoothly
-    if (p < 0.36) {
-      const fl = 1 - p / 0.36;
-      h.flare(ctx, blade.peakX, blade.peakY, (48 + out * 140) * unit, (42 + out * 115) * unit, 10 * fl * unit, "#f97316");
-      h.flare(ctx, blade.peakX, blade.peakY, (28 + out * 92) * unit, (28 + out * 76) * unit, 4.5 * fl * unit, "#fefce8");
+  function assault(ctx, theme, time, visual) {
+    const t = h.getTarget();
+    const T = Math.min(time, theme.hitTime - 0.3);
+    const a = T - 4.15;
+    const lift = a < 0.45 ? Math.sin((a / 0.45) * Math.PI) * 52 * unit : 0;
+    const slam = a >= 0.45 ? clamp01(1 - (a - 0.45) / 0.4) : 0;
+    const blades = clamp01((T - 6.05) / 0.4) ** 2;
+    desert(ctx, T, 0.5);
+    if (time < theme.hitTime - 0.3) quake(ctx, T, slam * 12 + (T > 5.15 ? 3 + blades * 6 : 0));
+    crack(ctx, (a - 0.45) / 0.5);
+    for (let i = 0; i < 5; i += 1) {
+      const rise = ease((T - 5.15 - i * 0.15) / 0.18);
+      const x = lerp(168, t.x / unit - 66, i / 4) * unit;
+      spike(ctx, x, floorY() + (34 - i * 7) * unit, (24 + i * 5) * unit, (26 + i * 13) * rise * unit, 10 * unit);
     }
-
-    // Scattered rock & ember debris flying outward from Boss target
-    const tNorm = clamp01((p - 0.04) / 0.96);
-    for (let i = 0; i < explShards.length; i += 1) {
-      const d = explShards[i];
-      ctx.fillStyle = d.gold ? "#fde047" : d.rock ? "#291b14" : "#fb923c";
-      ctx.fillRect(
-        Math.round(t.x + d.vx * ease(tNorm) * unit),
-        Math.round(t.y + d.vy * ease(tNorm) * unit + tNorm * tNorm * 58 * unit),
-        d.sz * unit,
-        d.sz * unit
-      );
+    spike(ctx, t.x - 50 * unit, floorY() + 4 * unit, 46 * unit, 105 * blades * unit, -12 * unit);
+    spike(ctx, t.x + 52 * unit, floorY() + 4 * unit, 46 * unit, 115 * blades * unit, 14 * unit);
+    bossAt(ctx, theme, visual, { mode: blades > 0.9 ? "dark" : "normal" });
+    spike(ctx, t.x, floorY() + 22 * unit, 60 * unit, 34 * blades * unit, 0);
+    hero(ctx, theme, 92 * unit, floorY() + 70 * unit - lift, 145 * unit);
+    ctx.fillStyle = "#c2a079";
+    for (let i = 0; i < 22 && slam > 0; i += 1) {
+      const s = Math.round((3 + (i % 3) * 2) * unit);
+      ctx.globalAlpha = slam;
+      ctx.fillRect(Math.round(92 * unit + (rand(i + 3) - 0.5) * 240 * (1.1 - slam) * unit), Math.round(floorY() + (62 - rand(i + 9) * 45 * (1 - slam)) * unit), s, s);
     }
+    ctx.globalAlpha = 1;
+    if (time >= theme.hitTime - 0.3) h.fill(ctx, "#1c0603", 0.3);
+  }
 
-    drawEmbers(ctx, time, 0.72 * fade, 0.6);
-    h.drawDamageCounter(ctx, theme, damage, p);
+  function aftermath(ctx, theme, time, damage, visual) {
+    const t = h.getTarget();
+    const a = time - theme.hitTime;
+    const burst = ease(a / 0.25);
+    desert(ctx, time, 0.6);
+    h.fill(ctx, "#7c2d12", 0.35);
+    quake(ctx, time, 10 * clamp01(1 - a));
+    const glow = clamp01(1 - a / 1.3);
+    ctx.fillStyle = hexToRgba(theme.accent, glow * 0.6);
+    ctx.fillRect(t.x - 55 * unit * glow, -24, 110 * unit * glow, floorY() + 24);
+    spike(ctx, t.x - 58 * unit, floorY() + 6 * unit, 56 * unit, lerp(105, 140, burst) * unit, -22 * unit);
+    spike(ctx, t.x + 62 * unit, floorY() + 6 * unit, 56 * unit, lerp(115, 150, burst) * unit, 24 * unit);
+    spike(ctx, t.x + 4 * unit, floorY(), 50 * unit, 150 * burst * unit, 4 * unit);
+    const sway = Math.sin(a * 8) * 0.16 * clamp01(1 - (a - 0.5) / 1.6);
+    bossAt(ctx, theme, visual, { rot: sway, alpha: clamp01((a - 0.35) / 0.25) });
+    for (let i = 0; i < 24; i += 1) {
+      const s = Math.round((3 + (i % 3) * 2) * unit);
+      const y = floorY() + (-(130 + rand(i + 4) * 180) * a + 250 * a * a) * unit;
+      ctx.fillStyle = i % 4 ? "#3f281c" : theme.spark;
+      if (y <= floorY()) ctx.fillRect(Math.round(t.x + (rand(i + 14) - 0.5) * 320 * a * unit), Math.round(y), s, s);
+    }
+    const rise = ease((a - 0.55) / 0.6);
+    const roar = a > 1.2 && a < 1.7 ? 3 : 0;
+    ctx.save();
+    quake(ctx, time, roar);
+    hero(ctx, theme, 100 * unit, lerp(420, 268, rise) * unit, 122 * unit, { spriteUrl: theme.sprite, flipX: h.shouldFlip(theme, 1) });
     ctx.restore();
+    h.drawDamageCounter(ctx, theme, damage, a);
   }
 
   return Object.freeze({
@@ -1546,19 +1384,22 @@ export function createGroudonUlt(h) {
     },
     render(ctx, theme, { time, damage, bossVisual }) {
       const pt = theme.phaseTimes;
+      const g = layer.getContext("2d");
+      g.save();
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, width, height);
       if (time < pt.orbsStart) {
-        beat1MagmaAwakening(ctx, theme, time, time / pt.orbsStart);
+        // Bắt đầu từ 40% cảnh cũ để bỏ đoạn đen
+        beat1MagmaAwakening(g, theme, time, 0.4 + (0.6 * time) / pt.orbsStart);
       } else if (time < pt.desertStart) {
-        beat2TwinOrbs(ctx, theme, time, (time - pt.orbsStart) / (pt.desertStart - pt.orbsStart));
-      } else if (time < pt.waveStart) {
-        beat3DesertCrack(ctx, theme, time, bossVisual, (time - pt.desertStart) / (pt.waveStart - pt.desertStart));
-      } else if (time < pt.bladeStart) {
-        beat4RockWave(ctx, theme, time, bossVisual, (time - pt.waveStart) / (pt.bladeStart - pt.waveStart));
-      } else if (time < theme.hitTime) {
-        beat5BladeAscent(ctx, theme, time, bossVisual, (time - pt.bladeStart) / (theme.hitTime - pt.bladeStart));
-      } else {
-        beat6Explode(ctx, theme, time, damage, (time - theme.hitTime) / (theme.duration - theme.hitTime));
-      }
+        beat2TwinOrbs(g, theme, time, (time - pt.orbsStart) / (pt.desertStart - pt.orbsStart));
+      } else if (time < theme.hitTime) assault(g, theme, time, bossVisual);
+      else aftermath(g, theme, time, damage, bossVisual);
+      g.restore();
+      ctx.save();
+      ctx.globalAlpha = clamp01((theme.duration - time) / 0.4);
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
     },
   });
 }

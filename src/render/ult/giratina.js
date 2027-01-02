@@ -169,6 +169,9 @@ function tracePoly(ctx, pts, ox = 0, oy = 0) {
 }
 
 export function createGiratinaUlt(h) {
+  const layer = document.createElement("canvas");
+  layer.width = h.width;
+  layer.height = h.height;
   const { width, height, unit } = h;
   const mountains = buildMountains(width, height);
   const islands = buildFloatingIslands(width, height, unit);
@@ -538,224 +541,102 @@ export function createGiratinaUlt(h) {
     if (p < 0.28) h.drawSkillBanner(ctx, theme, 1 - ease(p / 0.28));
   }
 
-  function beat4CrimsonStrike(ctx, theme, time, bossVisual, rawP) {
-    const p = clamp01(rawP);
+  // ---- Bóng lướt, tập kích từ sau lưng, dư chấn ----
+  function bossAt(ctx, theme, visual, opts = {}) {
     const t = h.getTarget();
-    const slashEnd = 0.58;
-    const cx = width * 0.5;
-    const midY = height * 0.58;
-
-    if (p < slashEnd) {
-      const sp = p / slashEnd;
-      // Rushing dark ash-grey smoke backdrop
-      const bg = ctx.createLinearGradient(0, 0, 0, height);
-      bg.addColorStop(0, "#1c1518");
-      bg.addColorStop(0.5, "#3a3236");
-      bg.addColorStop(1, "#171316");
-      ctx.fillStyle = bg;
-      ctx.fillRect(-24, -24, width + 48, height + 48);
-
-      h.speedLines(ctx, 0, hexToRgba("#e2e8f0", 0.22), 42, 1280, time);
-
-      // Looming shadowy silhouette of Giratina behind rushing fog
-      h.drawUnit(ctx, theme, cx, height * 0.34, 182 * unit, {
-        spriteUrl: theme.sprite,
-        maxW: width * 0.65,
-        mode: "dark",
-        alpha: lerp(0.18, 0.38, sp),
-      });
-
-      const shake = sp > 0.55 ? (rand(Math.floor(time * 55)) - 0.5) * 6 * sp * unit : 0;
-      h.drawUnit(ctx, theme, cx + shake, midY + shake * 0.5, 82 * unit, {
-        spriteUrl: bossVisual.sprite,
-        maxW: 92 * unit,
-        mode: sp > 0.78 ? "flash" : "normal",
-        fallbackColor: bossVisual.color,
-      });
-
-      // Twin crimson V-shaped wing/claw energy slashes converging onto target
-      const go = easeIn(clamp01(sp * 1.18));
-      const lx1 = lerp(-24, cx - 86 * unit, go * 0.48);
-      const ly1 = lerp(height * 0.14, midY - 62 * unit, go * 0.48);
-      const lx2 = lerp(width * 0.14, cx - 4 * unit, go);
-      const ly2 = lerp(height * 0.24, midY, go);
-
-      const rx1 = lerp(width + 24, cx + 86 * unit, go * 0.48);
-      const ry1 = ly1;
-      const rx2 = lerp(width * 0.86, cx + 4 * unit, go);
-      const ry2 = ly2;
-
-      const bladeW = lerp(9, 17, Math.sin(clamp01(sp) * Math.PI)) * unit;
-      drawCrimsonBlade(ctx, theme, lx1, ly1, lx2, ly2, bladeW, 0.96);
-      drawCrimsonBlade(ctx, theme, rx1, ry1, rx2, ry2, bladeW, 0.96);
-
-      if (sp > 0.7) {
-        const pop = (sp - 0.7) / 0.3;
-        h.circle(ctx, cx, midY, (16 + pop * 34) * unit, hexToRgba(theme.crimson || "#f43f5e", 0.48 * pop));
-        h.flare(ctx, cx, midY, (42 + pop * 88) * unit, (14 + pop * 34) * unit, 6 * unit, "#ffe4e6");
-      }
-      return;
-    }
-
-    // Sub-phase 4b: Blackout inhale pulling directly onto (t.x, t.y)
-    const ip = (p - slashEnd) / (1 - slashEnd);
-    const lock = ease(ip);
-    const orbX = lerp(cx, t.x, lock);
-    const orbY = lerp(midY, t.y, lock);
-
-    h.fill(ctx, "#07020d", lerp(0.76, 0.96, lock));
-
-    // Contracting shockwave rings
-    for (let i = 0; i < 3; i += 1) {
-      const q = clamp01(ip * 1.15 - i * 0.18);
-      const r = Math.max(0.1, lerp(168, 12, ease(q)) * unit);
-      ctx.strokeStyle = hexToRgba(i === 1 ? theme.crimson || "#f43f5e" : theme.primary, 0.75 * q);
-      ctx.lineWidth = (2.5 - i * 0.4) * unit;
-      ctx.beginPath();
-      ctx.arc(orbX, orbY, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Inrushing dark shards
-    ctx.save();
-    for (let i = 0; i < orbitShards.length; i += 1) {
-      const s = orbitShards[i];
-      const a = s.angle + time * s.speed * 2.2;
-      const dist = lerp(135, 6, easeIn(ip)) * s.dist * unit;
-      ctx.fillStyle = i % 3 === 0 ? theme.crimson || "#f43f5e" : theme.glow;
-      ctx.fillRect(
-        Math.round(orbX + Math.cos(a) * dist),
-        Math.round(orbY + Math.sin(a) * dist),
-        s.w * 0.85 * unit,
-        s.h * 0.85 * unit
-      );
-    }
-    ctx.restore();
-
-    h.drawUnit(ctx, theme, orbX, orbY, lerp(80, 48, lock) * unit, {
-      spriteUrl: bossVisual.sprite,
-      maxW: 90 * unit,
-      alpha: 1 - lock * 0.65,
-      mode: "dark",
-      fallbackColor: bossVisual.color,
+    h.drawUnit(ctx, theme, t.x, t.y + 46 * unit, 92 * unit, {
+      spriteUrl: visual.sprite, maxW: 104 * unit, anchor: "bottom", fallbackColor: visual.color, ...opts,
     });
-
-    // Compressing singularity core quivering before detonation
-    const jx = (rand(Math.floor(time * 60)) - 0.5) * 4 * ip * unit;
-    const jy = (rand(Math.floor(time * 60) + 5) - 0.5) * 4 * ip * unit;
-    const coreR = Math.max(2, lerp(30, 8, ease(ip)) * unit);
-    h.circle(ctx, orbX + jx, orbY + jy, coreR * 1.9, hexToRgba(theme.crimson || "#f43f5e", 0.42));
-    h.circle(ctx, orbX + jx, orbY + jy, coreR * 1.25, theme.primary);
-    h.circle(ctx, orbX + jx, orbY + jy, coreR * 0.85, "#05010a");
-    h.circle(ctx, orbX + jx, orbY + jy, coreR * 0.9, theme.accent, true, 1.8 * unit);
   }
 
-  function beat5Singularity(ctx, theme, time, damage, rawP) {
-    const p = clamp01(rawP);
+  function giant(ctx, theme, x, y, size, opts = {}) {
+    h.drawUnit(ctx, theme, x, y, size, { maxW: width * 0.8, ...opts });
+  }
+
+  // 3 lượt bóng lướt qua boss, đổi chiều mỗi lượt, để lại dư ảnh
+  function ghosts(ctx, theme, time) {
     const t = h.getTarget();
-    const crimson = theme.crimson || "#f43f5e";
-
-    if (p < 0.04) {
-      h.fill(ctx, p < 0.02 ? theme.flashHit : theme.flashMid, 0.95);
-      h.flare(
-        ctx,
-        t.x,
-        t.y,
-        Math.max(width, height),
-        Math.max(width, height) * 0.28,
-        15 * unit,
-        p < 0.02 ? theme.stroke : crimson
-      );
-      return;
+    for (let n = 0; n < 3; n += 1) {
+      const k = (time - 2.95 - n * 0.48) / 0.4;
+      if (k <= 0 || k >= 1) continue;
+      const dir = n % 2 ? -1 : 1;
+      for (let i = 2; i >= 0; i -= 1) {
+        const x = t.x + dir * lerp(-280, 280, k) * unit - dir * i * 68 * unit;
+        giant(ctx, theme, x, t.y + (n - 1) * 34 * unit, (120 + n * 30) * unit, {
+          mode: "dark", alpha: (0.65 - i * 0.22) * Math.sin(k * Math.PI), flipX: dir > 0,
+        });
+      }
     }
+  }
 
-    const fade = 1 - clamp01((p - 0.58) / 0.42);
-    const out = ease(p);
-    const shake = (1 - out) * 14 * unit;
-    const sx = (rand(Math.floor(time * 52)) - 0.5) * shake;
-    const sy = (rand(Math.floor(time * 52) + 9) - 0.5) * shake;
-    const dir = t.x >= width * 0.5 ? 1 : -1;
+  function voidSky(ctx, time) {
+    const g = ctx.createLinearGradient(0, 0, 0, height);
+    g.addColorStop(0, "#07020d");
+    g.addColorStop(1, "#2e1065");
+    ctx.fillStyle = g;
+    ctx.fillRect(-24, -24, width + 48, height + 48);
+    for (let i = 0; i < 36; i += 1) {
+      const y = height - ((rand(i + 2) * height + time * (20 + rand(i) * 50) * unit) % height);
+      ctx.fillStyle = i % 5 ? "#c084fc" : "#f43f5e";
+      ctx.fillRect(Math.round(rand(i + 12) * width), Math.round(y), Math.round((2 + (i % 3)) * unit), Math.round(2 * unit));
+    }
+  }
 
-    ctx.save();
-    ctx.translate(sx, sy);
-
-    // Dark void backdrop fading back to battlefield
-    h.fill(ctx, theme.bgImpact, 0.72 * fade);
-
-    // Looming Giratina front sprite rising out of the distortion shadow
-    const gScale = lerp(124, 156, ease(clamp01(p * 1.4))) * unit;
-    const gAlpha = clamp01(p * 3.8) * 0.64 * fade;
-    h.drawUnit(ctx, theme, width * 0.5 - dir * 24 * unit, height * 0.52, gScale, {
-      spriteUrl: theme.sprite,
-      maxW: width * 0.62,
-      flipX: h.shouldFlip(theme, dir),
-      alpha: gAlpha,
-      mode: p < 0.16 ? "dark" : "normal",
-    });
-
-    ctx.globalAlpha = fade;
-
-    // Singularity crimson-violet bloom
-    const glow = ctx.createRadialGradient(t.x, t.y, 4, t.x, t.y, 160 * unit * (0.45 + out * 0.68));
-    glow.addColorStop(0, hexToRgba(crimson, 0.85));
-    glow.addColorStop(0.42, hexToRgba(theme.primary, 0.52));
-    glow.addColorStop(1, hexToRgba(theme.bgImpact, 0));
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.ellipse(t.x, t.y + 4 * unit, 170 * unit, 76 * unit, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Expanding distortion rings
-    ctx.lineWidth = 3 * unit;
-    const ringColors = [theme.accent, crimson, theme.primary];
-    for (let i = 0; i < 3; i += 1) {
-      const r = Math.max(0.1, (out - i * 0.13) * 204 * unit);
-      ctx.strokeStyle = ringColors[i];
+  function portal(ctx, x, y, rx, ry, time) {
+    if (rx < 1) return;
+    [["#f43f5e", 1.12], ["#a855f7", 1.05], ["#030008", 0.96]].forEach(([c, k], n) => {
       ctx.beginPath();
-      ctx.ellipse(t.x, t.y + 6 * unit, r, Math.max(0.1, r * 0.42), 0, 0, Math.PI * 2);
+      for (let i = 0; i <= 28; i += 1) {
+        const a = (i / 28) * Math.PI * 2;
+        const j = 1 + (i % 2) * 0.09 * Math.sin(time * 11 + i + n);
+        ctx.lineTo(x + Math.cos(a) * rx * k * j, y + Math.sin(a) * ry * k * j);
+      }
+      ctx.fillStyle = c;
+      ctx.fill();
+    });
+  }
+
+  function ambush(ctx, theme, time, visual) {
+    const t = h.getTarget();
+    const T = Math.min(time, theme.hitTime - 0.3);
+    const open = ease((T - 4.6) / 0.45);
+    const out = ease((T - 5.05) / 0.6);
+    const lunge = easeIn((T - 5.65) / 0.35);
+    voidSky(ctx, T);
+    if (T > 5.1 && time < theme.hitTime - 0.3) ctx.translate((rand(Math.floor(T * 45)) - 0.5) * 6 * unit, 0);
+    portal(ctx, t.x + 20 * unit, t.y + 6 * unit, 125 * open * unit, 140 * open * unit, T);
+    if (out > 0) {
+      const x = t.x + lerp(40, 5, lunge) * unit;
+      const y = t.y + lerp(55, 28, out) * unit + lunge * 12 * unit;
+      const size = (lerp(110, 190, out) + 25 * lunge) * unit;
+      giant(ctx, theme, x, y, size, { alpha: out });
+      giant(ctx, theme, x, y, size, { mode: "dark", alpha: 1 - clamp01((T - 5.25) / 0.35) });
+    }
+    bossAt(ctx, theme, visual, { mode: lunge > 0.8 ? "dark" : "normal" });
+    if (time >= theme.hitTime - 0.3) h.fill(ctx, "#030008", 0.3);
+  }
+
+  function aftermath(ctx, theme, time, damage, visual) {
+    const t = h.getTarget();
+    const a = time - theme.hitTime;
+    voidSky(ctx, time);
+    const shrink = 1 - ease(a / 1.4);
+    portal(ctx, t.x, t.y, 110 * shrink * unit, 110 * shrink * unit, time);
+    for (let i = 0; i < 3; i += 1) {
+      const k = clamp01(a / 1.4 - i * 0.14);
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = i === 1 ? theme.crimson : theme.glow;
+      ctx.lineWidth = 4 * unit;
+      ctx.beginPath();
+      ctx.ellipse(t.x, t.y + 46 * unit, (25 + 200 * ease(k)) * unit, (6 + 40 * ease(k)) * unit, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-
-    // Black-hole sphere surging then releasing right over target
-    const sphereLife = 1 - clamp01((p - 0.14) / 0.46);
-    if (sphereLife > 0.02) {
-      const sr = lerp(18, 66, ease(clamp01(p * 3.0))) * sphereLife * unit;
-      h.circle(ctx, t.x, t.y, sr * 1.18, hexToRgba(crimson, 0.78 * sphereLife));
-      h.circle(ctx, t.x, t.y, sr, "#05010a");
-      h.circle(ctx, t.x, t.y, sr, theme.accent, true, 2.2 * unit);
-    }
-
-    if (p < 0.44) {
-      const fLife = 1 - p / 0.44;
-      h.flare(ctx, t.x, t.y, (46 + out * 150) * unit, (42 + out * 120) * unit, 11 * fLife * unit, crimson);
-      h.flare(ctx, t.x, t.y, (28 + out * 96) * unit, (28 + out * 82) * unit, 5 * fLife * unit, "#ffffff");
-    }
-
-    // Explosive dark/crimson/violet pixel debris
-    const tNorm = clamp01((p - 0.05) / 0.95);
-    for (let i = 0; i < explShards.length; i += 1) {
-      const d = explShards[i];
-      ctx.fillStyle =
-        d.tint === "accent"
-          ? theme.accent
-          : d.tint === "crimson"
-          ? crimson
-          : d.tint === "glow"
-          ? theme.glow
-          : "#0f071a";
-      ctx.fillRect(
-        Math.round(t.x + d.vx * ease(tNorm) * unit),
-        Math.round(t.y + d.vy * ease(tNorm) * unit + tNorm * tNorm * 58 * unit),
-        d.size * unit,
-        d.size * unit
-      );
-    }
-
-    // Twin red slash lines tearing across dispersing dark fog
-    drawTwinEyeSlashes(ctx, theme, p, fade);
-
-    h.drawDamageCounter(ctx, theme, damage, p);
-    ctx.restore();
+    ctx.globalAlpha = 1;
+    const sway = Math.sin(a * 8) * 0.16 * clamp01(1 - (a - 0.5) / 1.6);
+    bossAt(ctx, theme, visual, { rot: sway, alpha: clamp01((a - 0.35) / 0.25) });
+    const rise = ease((a - 0.55) / 0.7);
+    giant(ctx, theme, 100 * unit, lerp(360, 205, rise) * unit + Math.sin(a * 3) * 4 * unit, 140 * unit, { flipX: h.shouldFlip(theme, 1) });
+    h.drawDamageCounter(ctx, theme, damage, a);
   }
 
   return Object.freeze({
@@ -777,17 +658,24 @@ export function createGiratinaUlt(h) {
     },
     render(ctx, theme, { time, damage, bossVisual }) {
       const pt = theme.phaseTimes;
+      const g = layer.getContext("2d");
+      g.save();
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, width, height);
       if (time < pt.flashStart) {
-        beat1MistSummon(ctx, theme, time, time / pt.flashStart);
+        beat1MistSummon(g, theme, time, time / pt.flashStart);
       } else if (time < pt.riftStart) {
-        beat2RiftFlash(ctx, theme, (time - pt.flashStart) / (pt.riftStart - pt.flashStart));
+        beat2RiftFlash(g, theme, (time - pt.flashStart) / (pt.riftStart - pt.flashStart));
       } else if (time < pt.strikeStart) {
-        beat3DistortionWorld(ctx, theme, time, bossVisual, (time - pt.riftStart) / (pt.strikeStart - pt.riftStart));
-      } else if (time < theme.hitTime) {
-        beat4CrimsonStrike(ctx, theme, time, bossVisual, (time - pt.strikeStart) / (theme.hitTime - pt.strikeStart));
-      } else {
-        beat5Singularity(ctx, theme, time, damage, (time - theme.hitTime) / (theme.duration - theme.hitTime));
-      }
+        beat3DistortionWorld(g, theme, time, bossVisual, (time - pt.riftStart) / (pt.strikeStart - pt.riftStart));
+        ghosts(g, theme, time);
+      } else if (time < theme.hitTime) ambush(g, theme, time, bossVisual);
+      else aftermath(g, theme, time, damage, bossVisual);
+      g.restore();
+      ctx.save();
+      ctx.globalAlpha = clamp01((theme.duration - time) / 0.4);
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
     },
   });
 }
