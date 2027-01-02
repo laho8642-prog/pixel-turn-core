@@ -86,13 +86,13 @@ export const ULT_PRESETS = Object.freeze({
   kyogre: Object.freeze({
     id: "kyogre",
     mode: "two_phase_tide",
-    duration: 5.0,
-    hitTime: 3.55,
+        duration: 8.8,
+    hitTime: 6.35,
     skipAfter: 0.55,
     phaseTimes: Object.freeze({
-      wipeStart: 1.5,
-      wipeEnd: 1.72,
-      dropStart: 2.85,
+      wipeStart: 2.65,
+      wipeEnd: 2.93,
+      dropStart: 5.0,
     }),
     sprite: "./assets/kyogre_front.webp",
     spriteBack: "./assets/kyogre_back.webp",
