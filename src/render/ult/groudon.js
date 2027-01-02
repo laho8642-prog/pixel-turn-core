@@ -1299,9 +1299,9 @@ export function createGroudonUlt(h) {
     const bossBaseY = hy + 12 * unit;
     const freeBossY = bossBaseY - knockEase * (hy * 0.7);
     const bossY = heroRise > 0 ? Math.min(freeBossY, heroTipY + 10 * unit) : bossBaseY;
-    const bossX = bossX + launch * 14 * unit;
+    const curbossX = bossX + launch * 14 * unit;
 
-    h.drawUnit(ctx, theme, bossX, bossY, 54 * unit, {
+    h.drawUnit(ctx, theme, curbossX, bossY, 54 * unit, {
       spriteUrl: bossVisual.sprite,
       maxW: 64 * unit,
       anchor: "bottom",
